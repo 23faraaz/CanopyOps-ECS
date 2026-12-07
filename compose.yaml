@@ -1,0 +1,106 @@
+name: canopyops-local
+x-app: &app
+  image: canopyops-local:postgres
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 30s
+services:
+  postgres:
+    image: postgres:17.12-bookworm@sha256:40865bc877a289da75963d97d72b59633f639fc5af7a4e856bfa3714cae5b536
+    environment:
+      POSTGRES_DB: canopy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
+    secrets: [pg_admin]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    shm_size: 128mb
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d canopy']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    <<: *app
+    build: .
+    ports: ['127.0.0.1:8001:8000']
+    expose: ['9100']
+    environment:
+      BACKEND: postgres
+      PGHOST: postgres
+      PGDATABASE: canopy
+      PGUSER: canopy_reader
+      PGPASSWORD_FILE: /run/secrets/pg_reader
+    secrets: [pg_reader]
+    depends_on:
+      postgres: {condition: service_healthy}
+  generator:
+    <<: *app
+    profiles: [generate]
+    command: [python, -m, canopy.simulator, --interval, '5']
+    environment:
+      BACKEND: postgres
+      PGHOST: postgres
+      PGDATABASE: canopy
+      PGUSER: canopy_writer
+      PGPASSWORD_FILE: /run/secrets/pg_writer
+    secrets: [pg_writer]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck: {disable: true}
+  prometheus:
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=512MB]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    expose: ['9090']
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:9090/-/ready]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  grafana:
+    image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
+    ports: ['127.0.0.1:3000:3000']
+    depends_on:
+      prometheus: {condition: service_healthy}
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: 'true'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_PATHS_LOGS: /var/lib/grafana/log
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/canopy.json
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/api/health]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+volumes:
+  postgres-data: {external: true, name: canopyops_postgres-data}
+  prometheus-data: {external: true, name: canopyops_prometheus-data}
+  grafana-data: {external: true, name: canopyops_grafana-data}
+secrets:
+  pg_admin: {file: 'C:/Users/faraa/projects/CanopyOps-secrets/pg_admin'}
+  pg_reader: {file: 'C:/Users/faraa/projects/CanopyOps-secrets/pg_reader'}
+  pg_writer: {file: 'C:/Users/faraa/projects/CanopyOps-secrets/pg_writer'}

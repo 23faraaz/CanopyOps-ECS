@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!.dockerignore
+!app/
+!app/requirements.txt
+!app/canopy/
+!app/canopy/**
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.db*
+**/*.sqlite*

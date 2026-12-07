@@ -1,0 +1,28 @@
+# Local generated files
+.runtime/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+.venv-wsl/
+.test-temp-local/
+# Private inputs and retained data: never commit
+.env*
+.secrets/
+.aws/
+.ssh/
+*.tfvars*
+*.tfstate*
+*.tfplan
+.terraform/
+*.pem
+*.key
+*.dump
+*.backup
+*.db*
+*.sqlite*
+backups/
+data/
+compose.override.yaml
+DOCKER_VERIFICATION.json

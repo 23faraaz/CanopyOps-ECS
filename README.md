@@ -1,0 +1,140 @@
+# CanopyOps ECS
+
+CanopyOps generates synthetic environmental readings for four woodland stations and displays their current conditions and history. PostgreSQL stores readings and station state. Prometheus collects application metrics and Grafana displays them.
+
+This repository contains the simplified CanopyOps rebuild for the original ECSv1 project brief. The earlier project remains separately in 23faraaz/CanopyOps. The local application works. The new AWS deployment, Terraform modules and delivery pipelines are not complete.
+
+## Local setup
+
+Requirements: Docker Desktop with its Linux engine, the existing CanopyOps data volumes and the existing secret files outside this repository. Secrets are mounted at runtime; they are not included in the image or source.
+
+From this folder in PowerShell:
+
+```powershell
+docker compose -f compose.yaml --env-file scripts/compose-inputs --profile generate up -d --build --wait
+```
+
+The explicit Compose file prevents loading an old override. The empty inputs file prevents loading a private `.env`.
+
+| Service | Local access |
+| --- | --- |
+| Dashboard | http://127.0.0.1:8001/ |
+| API docs | http://127.0.0.1:8001/docs |
+| Health | http://127.0.0.1:8001/health |
+| Database readiness | http://127.0.0.1:8001/health/ready |
+| Grafana | http://127.0.0.1:3000/ |
+| PostgreSQL and Prometheus | Docker network only; no published host port |
+
+```powershell
+curl.exe http://127.0.0.1:8001/health
+# {"status":"ok"}
+docker compose -f compose.yaml --env-file scripts/compose-inputs --profile generate stop
+```
+
+The generator writes directly to PostgreSQL. It can be omitted by leaving out `--profile generate`. Grafana is a local anonymous viewer bound to loopback.
+
+## Data preservation
+
+The Compose configuration requires the existing external volumes and fails if they are absent. It does not initialise a replacement empty database. PostgreSQL remains on version 17.12; the app reports version 0.1.0.
+
+The original and ECS checkouts use the same Compose project name and external database volume. Run Compose from one checkout at a time. Never start both `canopyops-postgres-1` and `canopyops-local-postgres-1`: they use the same data volume. Separate backup archives were deleted at the owner's request. Existing readings remain in the live PostgreSQL volume; the earlier advanced source remains in the original CanopyOps repository and its recovery tags.
+
+## Current local architecture
+
+```mermaid
+flowchart LR
+  Browser --> API[API and dashboard]
+  Generator --> DB[(PostgreSQL)]
+  API --> DB
+  Prometheus -->|private metrics scrape| API
+  Grafana --> Prometheus
+```
+
+## Planned AWS architecture
+
+This is a design target, not evidence of a running cloud application. Final task networking, database availability and costs must be reviewed before provisioning.
+
+```mermaid
+flowchart TB
+  Browser[Browser HTTPS] --> DNS[Route 53 custom domain]
+  subgraph AWS[AWS account / eu-west-2]
+    DNS --> ALB
+    ACM[Terraform-managed ACM certificate] -->|TLS listener| ALB
+    ECR[ECR versioned images] -->|image pull| ECS
+    subgraph VPC[Custom VPC]
+      subgraph Public[Public subnets / two AZs]
+        ALB[Application Load Balancer]
+      end
+      subgraph Application[Application subnets / networking to be reviewed]
+        ECS[ECS cluster / Fargate API service]
+      end
+      subgraph Data[Private database subnets]
+        RDS[(RDS PostgreSQL)]
+      end
+      ALB -->|health-checked target group| ECS
+      ECS --> RDS
+    end
+    Actions[GitHub Actions / scoped OIDC roles] --> ECR
+    Actions -->|reviewed Terraform deployment| VPC
+    State[S3 remote state / native locking]
+    Actions --> State
+  end
+```
+
+Prometheus and Grafana remain local during the initial cloud exercise. Cloud monitoring and any additional producer task will be scoped separately; there is no SQS, Redis or separate analytics service in this baseline.
+
+## Project structure
+
+```text
+app/canopy/             API, direct generator, PostgreSQL storage, static dashboard
+app/requirements.txt   Hash-locked runtime dependencies
+monitoring/            Prometheus and Grafana configuration
+scripts/compose-inputs Empty explicit Compose inputs
+compose.yaml           Local services and existing external volumes
+Dockerfile             Multi-stage, non-root PostgreSQL-only image
+.dockerignore          Build-context allowlist
+README.md              Setup, architecture and acceptance progress
+```
+
+The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Private Terraform artifacts remain outside this repository in the original checkout; they are not the rebuilt infrastructure implementation. Removing source files does not remove live AWS resources.
+
+## Rebuild order
+
+1. Verify local health, PostgreSQL persistence and the container image.
+2. Inventory the earlier AWS deployment and agree its cleanup/ownership before creating resources.
+3. Publish a commit-tagged image to ECR.
+4. Follow the brief's ClickOps exercise: Fargate, ALB, DNS and ACM HTTPS. Verify the application and tear down the exercise safely.
+5. Recreate the reviewed design with Terraform modules. Configure an S3 backend with native locking before managing application infrastructure.
+6. Add separate image-publishing, Terraform deployment and manual destroy pipelines using short-lived OIDC credentials. Add credential-free Terraform checks and a reviewed plan stage.
+7. Verify the HTTPS deployment, capture evidence, explain the resources and complete teardown.
+
+## ECSv1 acceptance status
+
+| Requirement | Status |
+| --- | --- |
+| App source, local PostgreSQL, generator and monitoring | Working locally |
+| Multi-stage Dockerfile, build-context allowlist, non-root runtime | Implemented and locally verified |
+| `/health` route returning status ok | Implemented; verify with the command above |
+| Custom VPC, subnets, Fargate, ALB | Rebuild pending |
+| Domain, Terraform-created ACM certificate and HTTPS demo | Rebuild verification pending |
+| Terraform modules, S3 backend and state locking | Rebuild pending |
+| Application pipeline publishing to ECR | Rebuild pending |
+| Terraform deployment pipeline | Rebuild pending |
+| Manual Terraform destroy pipeline | Rebuild pending |
+| Plan, validation, lint and security checks | Rebuild pending |
+| Final architecture diagram | Proposed above; reconcile with deployment |
+| HTTPS browser and successful pipeline screenshots | Not captured for the rebuild |
+
+## Evidence to capture
+
+- Local container health, app dashboard and PostgreSQL persistence.
+- Prometheus API target up and Grafana metrics. Include the time range and what is being demonstrated.
+- ClickOps application in the browser with the HTTPS hostname visible.
+- Successful image, deployment, plan/check and destroy pipeline runs for the final commit.
+- Terraform-managed HTTPS application and final cleanup verification.
+
+Do not include credentials, secret values, private variable files, Terraform state or raw saved plans in screenshots or commits.
+
+## Verified local baseline
+
+On 7 December 2026, the source reset preserved 303,748 readings and four station states exactly during the configuration switch. The generator was then resumed. Dashboard, docs, readiness and Grafana health returned HTTP 200; Prometheus reported a healthy API target. The running API uses a non-root PostgreSQL-only image. This is local evidence, not proof of a completed AWS deployment, image security certification or database restore rehearsal.
