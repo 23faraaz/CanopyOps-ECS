@@ -125,6 +125,12 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 | Final architecture diagram | Proposed above; reconcile with deployment |
 | HTTPS browser and successful pipeline screenshots | Not captured for the rebuild |
 
+## ECR publishing and scan evidence
+
+The manual ECR publishing checkpoint is complete. Release `944755a57221` was pushed to `canopyops-ecsv1/api`; its runnable image passed the native ECR scan on 7 December 2026 at 15:46:23 UTC, with zero findings in every displayed severity category.
+
+See the [troubleshooting record and original scan screenshot](docs/ecr-scan-troubleshooting.md) for the initial OpenSSL/BusyBox findings, package updates, manifest selection and exact patched digest. This records manual publishing; the automated application pipeline remains pending.
+
 ## Evidence to capture
 
 - Local container health, app dashboard and PostgreSQL persistence.
