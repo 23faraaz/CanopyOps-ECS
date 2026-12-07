@@ -18,8 +18,14 @@ def connect(user=None, password_file=None):
     if secret:
         options["password"] = Path(secret).read_text().strip()
     # Without a file, libpq can use a runtime PGPASSWORD, .pgpass or IAM token.
-    if os.getenv("PGSSLMODE"):
-        options["sslmode"] = os.environ["PGSSLMODE"]
+    sslmode = os.getenv("PGSSLMODE")
+    if options["host"].endswith(".rds.amazonaws.com"):
+        if sslmode not in (None, "verify-full"):
+            raise ValueError("RDS connections require verify-full TLS")
+        options["sslmode"] = "verify-full"
+        options["sslrootcert"] = str(Path(__file__).parent / "certs" / "eu-west-2-bundle.pem")
+    elif sslmode:
+        options["sslmode"] = sslmode
     return psycopg.connect(**options)
 
 

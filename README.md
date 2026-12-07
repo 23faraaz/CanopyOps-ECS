@@ -125,6 +125,10 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 | Final architecture diagram | Proposed above; reconcile with deployment |
 | HTTPS browser and successful pipeline screenshots | Not captured for the rebuild |
 
+## RDS preparation
+
+See [private RDS initialization](docs/rds-initialization.md) for the bundled CA, guarded bootstrap command, restricted roles and separate ECS secret access. This is locally tested preparation; live RDS verification is still pending.
+
 ## ECR publishing and scan evidence
 
 The manual ECR publishing checkpoint is complete. Release `944755a57221` was pushed to `canopyops-ecsv1/api`; its runnable image passed the native ECR scan on 7 December 2026 at 15:46:23 UTC, with zero findings in every displayed severity category.

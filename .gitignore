@@ -26,3 +26,6 @@ backups/
 data/
 compose.override.yaml
 DOCKER_VERIFICATION.json
+
+# Public AWS RDS CA bundle, not a private key
+!app/canopy/certs/eu-west-2-bundle.pem
