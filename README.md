@@ -115,7 +115,7 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 | App source, local PostgreSQL, generator and monitoring | Working locally |
 | Multi-stage Dockerfile, build-context allowlist, non-root runtime | Implemented and locally verified |
 | `/health` route returning status ok | Implemented; verify with the command above |
-| Custom VPC, subnets, Fargate, ALB | ClickOps deployed; healthy target and completed service deployment verified in supplied CLI output |
+| Custom VPC, subnets, Fargate, ALB | ClickOps deployed; healthy target verified; successful redeployment screenshot recorded |
 | Domain, Terraform-created ACM certificate and HTTPS demo | Existing Terraform-created ACM certificate reused for ClickOps; HTTPS dashboard screenshot captured; new module pending |
 | Terraform modules, S3 backend and state locking | Rebuild pending |
 | Application pipeline publishing to ECR | Rebuild pending |
@@ -129,9 +129,11 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 
 The temporary demo URL is https://canopyops.faraazmo.co.uk/. Availability depends on the rehearsal resources remaining deployed; it is not a permanent hosted service.
 
-The [ALB, DNS and HTTPS troubleshooting record](docs/alb-https-troubleshooting.md) explains the incorrect security-group attachment and egress destination, stale DNS alias, curl timeout and missing HTTPS listener/ingress rule. It records the CLI-confirmed healthy deployment separately from the owner-confirmed working website. HTTP-to-HTTPS redirection is still to be verified. The [ClickOps evidence and corrected deployment RCA](docs/ecs-deployment-rca.md) includes the original dashboard, station-history, target-health and ECS screenshots. The ECS capture retains a rollback-failed warning; a fresh successful redeployment and rollback test are not claimed.
+The [ALB, DNS and HTTPS troubleshooting record](docs/alb-https-troubleshooting.md) explains the incorrect security-group attachment and egress destination, stale DNS alias, curl timeout and missing HTTPS listener/ingress rule. It records the CLI-confirmed healthy deployment separately from the owner-confirmed working website. HTTP-to-HTTPS redirection is still to be verified. The [ClickOps evidence and corrected deployment RCA](docs/ecs-deployment-rca.md) includes the original dashboard, station-history, target-health and ECS screenshots. The earlier ECS capture retains its rollback-failed warning. A subsequent controlled redeployment shows Success, one running task and one healthy target; the before/after evidence is recorded together. A deliberate rollback test and continuous zero-downtime measurements remain outstanding.
 
 ![CanopyOps dashboard over HTTPS with four reporting stations](docs/evidence/https-dashboard-2026-12-08.png)
+
+![Successful ECS redeployment with one running task and one healthy ALB target](docs/evidence/ecs-redeployment-success-2026-12-08.png)
 
 ## Why the cloud simulator runs during demos
 

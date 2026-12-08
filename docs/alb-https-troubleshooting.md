@@ -58,7 +58,7 @@ The expected successful readiness response is `{"status":"ready"}`. Request a fr
 
 ## Recorded outcome and remaining evidence
 
-The supplied CLI output showed desired=1, running=1, pending=0, deployment state `COMPLETED`, and a healthy target with no failure reason. The owner then confirmed the website worked after the HTTPS changes. The [browser, target-health and service screenshots are now recorded](ecs-deployment-rca.md). The service capture includes a rollback-failed warning and is retained as troubleshooting evidence. Final HTTPS curl output and a new successful redeployment have not yet been recorded.
+The supplied CLI output showed desired=1, running=1, pending=0, deployment state `COMPLETED`, and a healthy target with no failure reason. The owner then confirmed the website worked after the HTTPS changes. The [browser, target-health and service screenshots are now recorded](ecs-deployment-rca.md). The service capture includes a rollback-failed warning and is retained as troubleshooting evidence. A later successful redeployment screenshot is now included in that record, alongside the original warning. Final post-redeployment HTTPS curl output has not yet been supplied.
 
 Capture the browser with the HTTPS hostname and dashboard visible, the final readiness response, HTTPS listener/certificate, and healthy service/target. Also capture the local Prometheus/Grafana metrics separately, including the time range; they are not evidence of cloud-hosted monitoring.
 

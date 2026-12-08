@@ -18,7 +18,7 @@ The target-group capture shows one healthy IP target on HTTP port 8000. The ECS 
 
 ![ECS service with a healthy task and target but a rollback-failed warning](evidence/ecs-healthy-task-rollback-warning-2026-12-08.png)
 
-These are snapshots, not proof of a later successful rollout, zero downtime or high availability. One task and Single-AZ RDS remain deliberate demo constraints. [The earlier troubleshooting record](alb-https-troubleshooting.md) contains the networking and HTTPS diagnostic sequence.
+These initial captures are the before-state. The later successful redeployment is recorded below. Neither capture proves zero downtime or high availability. One task and Single-AZ RDS remain deliberate demo constraints. [The earlier troubleshooting record](alb-https-troubleshooting.md) contains the networking and HTTPS diagnostic sequence.
 
 ## Root causes and corrections
 
@@ -40,12 +40,32 @@ There was no evidence that startup exceeded the 60-second grace period or that t
 
 The screenshot records "Rollback failed". The supplied RCA reports "No rollback candidate was found". AWS rollback requires a previous service deployment in `COMPLETED` state. An initial failed rollout can lack that candidate, but task-definition revision `:1` alone does not establish why rollback failed. Multiple service deployments can use the same task-definition revision.
 
-Creating revision `:2` does not by itself create a rollback baseline. A deployment must actually finish successfully. Earlier CLI output reported `COMPLETED` while the later console screenshot retained a rollback warning; fresh deployment metadata is needed to reconcile the current deployment and its history. [AWS circuit-breaker behavior](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html)
+Creating revision `:2` does not by itself create a rollback baseline. A deployment must actually finish successfully. Earlier CLI output reported `COMPLETED` while the later console screenshot retained a rollback warning; the follow-up controlled redeployment and success capture below record the later outcome without removing the original warning. [AWS circuit-breaker behavior](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html)
 
 The service became healthy after configuration repairs. This is not evidence of a successful automatic rollback or unassisted self-recovery.
 
-## Controlled redeployment rehearsal — not yet passed
+## Controlled redeployment rehearsal â€” not yet passed
 
+### Recorded redeployment outcome
+
+The user started one forced rolling deployment of the existing `canopyops-ecsv1-api:1` definition. Its new PRIMARY deployment ID was `ecs-svc/1896078708707103703`; the previous deployment `ecs-svc/0399371412085617958` was reported as `COMPLETED`. Both used the same saved definition and digest. A new task-definition revision was not required.
+
+The subsequent console screenshot shows:
+
+| Check | Captured result |
+| --- | --- |
+| Service status | Active |
+| Deployment status | Success |
+| Desired tasks | 1 |
+| Running / pending tasks | 1 / 0 |
+| ALB targets healthy / unhealthy | 1 / 0 |
+| Task definition | `canopyops-ecsv1-api:1` |
+
+![Successful ECS redeployment with one running task, zero pending tasks and one healthy ALB target](evidence/ecs-redeployment-success-2026-12-08.png)
+
+This records the owner-confirmed successful redeployment and its console evidence. The final `describe-services` output for the new deployment ID and a fresh post-deployment HTTPS readiness response have not been supplied. No continuous request measurements or deliberate failed-release rollback were performed as part of this evidence, so zero downtime and automatic rollback are not claimed. The earlier rollback-warning screenshot remains above as the before-state.
+
+### Procedure used and checks for future rehearsals
 Run AWS commands yourself using the existing temporary profile. Do not recreate the database, rerun schema initialization or change the verified image just to get another task-definition revision.
 
 First verify the present service configuration:
@@ -90,4 +110,4 @@ Record the new PRIMARY deployment ID. Do not submit repeated force-deploy reques
 
 A successful replacement with these settings demonstrates a rolling-deployment rehearsal. Proving zero downtime additionally requires recording request results throughout the rollout. A deliberate failed-release rollback test is separate and remains outstanding. [AWS update-service documentation](https://docs.aws.amazon.com/cli/latest/reference/ecs/update-service.html)
 
-Capture the new deployment ID/status, replacement task and healthy target as additional evidence only after those checks pass. Keep the original warning screenshot as the before-state. The $10 additional-usage allowance and 8 December 20:00 London teardown deadline are unchanged; this rehearsal does not authorize leaving resources running indefinitely.
+The successful console capture above has now been added. For future rehearsals, also retain the final deployment metadata, replacement task identity and post-deployment readiness result. Keep the original warning screenshot as the before-state. The $10 additional-usage allowance and 8 December 20:00 London teardown deadline are unchanged; this rehearsal does not authorize leaving resources running indefinitely.
