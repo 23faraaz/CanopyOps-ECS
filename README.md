@@ -127,7 +127,7 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 
 ## ClickOps demo and troubleshooting
 
-The temporary demo URL is https://canopyops.faraazmo.co.uk/. Availability depends on the rehearsal resources remaining deployed; it is not a permanent hosted service.
+The ClickOps demo ran at https://canopyops.faraazmo.co.uk/. Its application infrastructure was torn down on 8 December 2026 after capturing the successful deployment evidence. The URL is now intentionally offline while the Terraform rebuild is prepared. See the [teardown record](docs/clickops-teardown.md).
 
 The [ALB, DNS and HTTPS troubleshooting record](docs/alb-https-troubleshooting.md) explains the incorrect security-group attachment and egress destination, stale DNS alias, curl timeout and missing HTTPS listener/ingress rule. It records the CLI-confirmed healthy deployment separately from the owner-confirmed working website. HTTP-to-HTTPS redirection is still to be verified. The [ClickOps evidence and corrected deployment RCA](docs/ecs-deployment-rca.md) includes the original dashboard, station-history, target-health and ECS screenshots. The earlier ECS capture retains its rollback-failed warning. A subsequent controlled redeployment shows Success, one running task and one healthy target; the before/after evidence is recorded together. A deliberate rollback test and continuous zero-downtime measurements remain outstanding.
 
