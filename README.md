@@ -131,6 +131,18 @@ The temporary demo URL is https://canopyops.faraazmo.co.uk/. Availability depend
 
 The [ALB, DNS and HTTPS troubleshooting record](docs/alb-https-troubleshooting.md) explains the incorrect security-group attachment and egress destination, stale DNS alias, curl timeout and missing HTTPS listener/ingress rule. It records the CLI-confirmed healthy deployment separately from the owner-confirmed working website. HTTP-to-HTTPS redirection and final browser evidence are still to be verified.
 
+## Why the cloud simulator runs during demos
+
+CanopyOps uses four simulated stations rather than physical sensors. The generator creates temperature, humidity and soil-moisture readings, writes them to PostgreSQL, and the API reads that data for the dashboard. Locally, I can leave the generator running while I work. In AWS, I run it as a separate Fargate task with a fixed number of cycles so it finishes on its own.
+
+This keeps the demo useful without paying for a simulator to run all day when nobody is using it. During a demonstration, fresh readings keep the station cards, averages and history moving. Once the task finishes, PostgreSQL keeps the recorded data. After two minutes without a new reading, the dashboard marks that station offline and excludes it from the current averages. If all four stations are stale, the averages show a dash. That makes it clear when the data was last updated instead of presenting old measurements as live conditions.
+
+There is a tradeoff: I need to start a new bounded generator task when I want another live demonstration. An always-on deployment would need a continuously managed producer and monitoring for stalled ingestion. For this portfolio exercise, short runs are enough to demonstrate the data flow, database permissions and deployed application.
+
+Stopping the generator saves its Fargate compute and public-IP usage, and limits new database writes and log volume. Simply increasing the delay between readings does not reduce the allocated Fargate CPU and memory charge while the task is running. A longer interval can reduce database activity, but the API, RDS and ALB still incur their own charges until they are stopped or removed. I therefore treat generator limits and full infrastructure teardown as separate cost controls.
+
+Reader and writer access also stay separate. The generator receives the writer password from Secrets Manager and can insert readings and update station state. The API receives only the reader password and can display data without permission to change it. Administrator credentials are reserved for the separate initialization task. PostgreSQL stays private, database connections verify TLS certificates and hostnames, and the application port accepts traffic only from the ALB security group. Those controls remain necessary even when a demonstration runs for only a few minutes.
+
 ## RDS preparation
 
 See [private RDS initialization](docs/rds-initialization.md) for the bundled CA, guarded bootstrap command, restricted roles and separate ECS secret access. Cloud database creation, schema initialization and the finite writer task exited successfully; API readiness logs returned 200. The guide also records the scope and limits of the isolated local tests.
