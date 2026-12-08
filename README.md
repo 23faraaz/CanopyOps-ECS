@@ -2,7 +2,7 @@
 
 CanopyOps generates synthetic environmental readings for four woodland stations and displays their current conditions and history. PostgreSQL stores readings and station state. Prometheus collects application metrics and Grafana displays them.
 
-This repository contains the simplified CanopyOps rebuild for the original ECSv1 project brief. The earlier project remains separately in 23faraaz/CanopyOps. The local application works. The new AWS deployment, Terraform modules and delivery pipelines are not complete.
+This repository contains the simplified CanopyOps rebuild for the original ECSv1 project brief. The earlier project remains separately in 23faraaz/CanopyOps. The local application works. The ClickOps Fargate deployment reached a healthy ALB target, and the owner confirmed the custom-domain website worked over HTTPS on 8 December 2026. Terraform modules and delivery pipelines for this rebuild remain incomplete.
 
 ## Local setup
 
@@ -52,7 +52,7 @@ flowchart LR
 
 ## Planned AWS architecture
 
-This is a design target, not evidence of a running cloud application. Final task networking, database availability and costs must be reviewed before provisioning.
+This diagram is the Terraform and automation design target, not proof that those stages are implemented. The current ClickOps deployment and its networking tradeoffs are recorded in the troubleshooting guide below.
 
 ```mermaid
 flowchart TB
@@ -115,8 +115,8 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 | App source, local PostgreSQL, generator and monitoring | Working locally |
 | Multi-stage Dockerfile, build-context allowlist, non-root runtime | Implemented and locally verified |
 | `/health` route returning status ok | Implemented; verify with the command above |
-| Custom VPC, subnets, Fargate, ALB | Rebuild pending |
-| Domain, Terraform-created ACM certificate and HTTPS demo | Rebuild verification pending |
+| Custom VPC, subnets, Fargate, ALB | ClickOps deployed; healthy target and completed service deployment verified in supplied CLI output |
+| Domain, Terraform-created ACM certificate and HTTPS demo | Existing Terraform-created ACM certificate reused for ClickOps; website working confirmed by owner; final screenshot and new module pending |
 | Terraform modules, S3 backend and state locking | Rebuild pending |
 | Application pipeline publishing to ECR | Rebuild pending |
 | Terraform deployment pipeline | Rebuild pending |
@@ -125,9 +125,15 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 | Final architecture diagram | Proposed above; reconcile with deployment |
 | HTTPS browser and successful pipeline screenshots | Not captured for the rebuild |
 
+## ClickOps demo and troubleshooting
+
+The temporary demo URL is https://canopyops.faraazmo.co.uk/. Availability depends on the rehearsal resources remaining deployed; it is not a permanent hosted service.
+
+The [ALB, DNS and HTTPS troubleshooting record](docs/alb-https-troubleshooting.md) explains the incorrect security-group attachment and egress destination, stale DNS alias, curl timeout and missing HTTPS listener/ingress rule. It records the CLI-confirmed healthy deployment separately from the owner-confirmed working website. HTTP-to-HTTPS redirection and final browser evidence are still to be verified.
+
 ## RDS preparation
 
-See [private RDS initialization](docs/rds-initialization.md) for the bundled CA, guarded bootstrap command, restricted roles and separate ECS secret access. This is locally tested preparation; live RDS verification is still pending.
+See [private RDS initialization](docs/rds-initialization.md) for the bundled CA, guarded bootstrap command, restricted roles and separate ECS secret access. Cloud database creation, schema initialization and the finite writer task exited successfully; API readiness logs returned 200. The guide also records the scope and limits of the isolated local tests.
 
 ## ECR publishing and scan evidence
 
