@@ -2,7 +2,7 @@
 
 CanopyOps generates synthetic environmental readings for four woodland stations and displays their current conditions and history. PostgreSQL stores readings and station state. Prometheus collects application metrics and Grafana displays them.
 
-This repository contains the simplified CanopyOps rebuild for the original ECSv1 project brief. The earlier project remains separately in 23faraaz/CanopyOps. The local application works. The ClickOps Fargate deployment reached a healthy ALB target, and the owner confirmed the custom-domain website worked over HTTPS on 8 December 2026. Terraform modules and delivery pipelines for this rebuild remain incomplete.
+This repository contains the simplified CanopyOps rebuild for the original ECSv1 project brief. The earlier project remains separately in 23faraaz/CanopyOps. The local application works. The ClickOps Fargate deployment reached a healthy ALB target, and the owner confirmed the custom-domain website worked over HTTPS on 8 December 2026. The core Terraform modules and root wiring are now implemented and tested offline. Live Terraform deployment and delivery pipelines remain incomplete; two IaC findings from the public-ALB/HTTPS-egress design await review.
 
 ## Local setup
 
@@ -96,7 +96,7 @@ Dockerfile             Multi-stage, non-root PostgreSQL-only image
 README.md              Setup, architecture and acceptance progress
 ```
 
-The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Private Terraform artifacts remain outside this repository in the original checkout; they are not the rebuilt infrastructure implementation. Removing source files does not remove live AWS resources.
+The [Terraform source](infra/README.md) contains separate bootstrap, registry and application roots plus focused modules and mock tests. Bootstrap/backend migration and ECR import were verified by the owner; the full application graph remains unapplied. The old local checkout was removed. Private inputs, state and saved plans must stay out of Git. GitHub workflows remain a separate stage; removing source files does not remove AWS resources.
 
 ## Rebuild order
 
@@ -116,12 +116,12 @@ The rebuild will add `infra/` modules and `.github/workflows/` incrementally. Pr
 | Multi-stage Dockerfile, build-context allowlist, non-root runtime | Implemented and locally verified |
 | `/health` route returning status ok | Implemented; verify with the command above |
 | Custom VPC, subnets, Fargate, ALB | ClickOps deployed; healthy target verified; successful redeployment screenshot recorded |
-| Domain, Terraform-created ACM certificate and HTTPS demo | Existing Terraform-created ACM certificate reused for ClickOps; HTTPS dashboard screenshot captured; new module pending |
-| Terraform modules, S3 backend and state locking | Rebuild pending |
+| Domain, Terraform-created ACM certificate and HTTPS demo | ClickOps HTTPS evidence captured; new ACM/ALB modules implemented for tm.canopyops.faraazmo.co.uk; live Terraform deployment pending |
+| Terraform modules, S3 backend and state locking | Core source implemented; owner verified bootstrap/backend setup and ECR import; full application plan/apply pending |
 | Application pipeline publishing to ECR | Rebuild pending |
 | Terraform deployment pipeline | Rebuild pending |
 | Manual Terraform destroy pipeline | Rebuild pending |
-| Plan, validation, lint and security checks | Rebuild pending |
+| Plan, validation, lint and security checks | Offline validation/mock tests and Terraform-language lint passed; two unsuppressed IaC findings await review; automated CI pending |
 | Final architecture diagram | Proposed above; reconcile with deployment |
 | HTTPS browser and successful pipeline screenshots | ClickOps browser and target-health evidence captured; pipeline evidence pending |
 
@@ -170,3 +170,7 @@ Do not include credentials, secret values, private variable files, Terraform sta
 ## Verified local baseline
 
 On 7 December 2026, the source reset preserved 303,748 readings and four station states exactly during the configuration switch. The generator was then resumed. Dashboard, docs, readiness and Grafana health returned HTTP 200; Prometheus reported a healthy API target. The running API uses a non-root PostgreSQL-only image. This is local evidence, not proof of a completed AWS deployment, image security certification or database restore rehearsal.
+
+## Terraform deployment checkpoint
+
+See [the module/root guide](infra/README.md), [reviewed deployment runbook](infra/deployment.md) and [pending security decisions](infra/security-review.md). The complete first-deployment configuration should keep the API at zero tasks and provision only a definition for the one-off initializer. No tasks are started by offline checks. Fresh image scan results, scoped IAM, costs and a supervised teardown deadline must be reviewed before apply. Runtime secret values and SQL initialization are separate owner-controlled steps. No CI/CD pipeline or zero-downtime claim follows from these source checks.

@@ -1,6 +1,6 @@
-# Application infrastructure: networking, database and certificate milestone
+# Application infrastructure: complete ECSv1 source graph
 
-The application root currently calls the VPC, security, database and ACM modules. ECR is configured separately in [the registry root](registry/README.md) for importing the retained repository. ALB and ECS module folders are still scaffolds. This is not yet the complete ECS deployment.
+The application root calls the VPC, security, database, ACM, ALB and ECS modules. ECR is configured separately in [the registry root](registry/README.md) for importing the retained repository. Core module source and wiring are implemented; deployment and live verification remain pending. This is not yet the complete ECS deployment.
 
 ## How the files connect
 
@@ -23,13 +23,13 @@ AWS_PROFILE=canopy-terraform terraform -chdir=infra plan -input=false
 
 The key is deliberately different from `bootstrap/terraform.tfstate` and the future registry state. Never initialize this application root against the bootstrap key. If Terraform unexpectedly proposes state migration or replacement of existing resources, stop and review; do not use `-reconfigure` or `-migrate-state` blindly.
 
-No state, private variable files or saved plans should be shared. Share only the resource addresses, action counts and sanitized errors. No apply is included here; review the plan first. The layout now includes networking, security groups, private PostgreSQL and a DNS-validated ACM certificate, with no NAT, ECS or ALB resources yet. If none of these application resources has been applied, the expected combined count is 34 additions, no changes and no deletions. If earlier resources were already applied, expect fewer additions; always review the actual addresses and actions. RDS, secrets, backups and logs incur charges after apply, so do not apply before reviewing current costs and a teardown window.
+No state, private variable files or saved plans should be shared. Share only the resource addresses, action counts and sanitized errors. No apply is included here; review the plan first. The layout includes networking, scoped security groups, private PostgreSQL, ACM/ALB HTTPS routing and a stopped ECS service, with no NAT gateway. If none of these application resources has been applied, the expected initial count is 59 additions, no changes and no deletions with bootstrap definitions enabled and API desired count zero. If earlier resources were already applied, expect fewer additions; always review the actual addresses and actions. RDS, secrets, backups and logs incur charges after apply, so do not apply before reviewing current costs and a teardown window.
 
 Backend access requires appropriately scoped bucket/state/lock permissions. The optional bootstrap recovery grants are not the routine backend permissions. Provider configuration uses your existing temporary profile internally; never put credentials in `.tf` files or backend arguments.
 
 ## Offline checks
 
-Formatting, validation, five VPC mock tests, three security mock tests, seven database mock tests and six ACM mock tests have passed in an isolated source-only container without AWS credentials or network access. Inputs were fictional; no live network or backend operation was performed. These checks do not verify account quotas, AZ availability, permissions, costs or the eventual live deployment.
+Formatting, validation, five VPC mock tests, three security mock tests, seven database mock tests, six ACM mock tests, eight ALB mock tests, nine ECS mock tests and one complete-root mock case have passed in an isolated source-only container without AWS credentials or network access. Inputs were fictional; no live network or backend operation was performed. These checks do not verify account quotas, AZ availability, permissions, costs or the eventual live deployment.
 
 Only explicitly selected `.tf` and `.tftest.hcl` source files were copied for those checks. Do not run tests in a folder containing private auto-loaded variable files. Lock files belong to the independent roots; commit the generated application lock file after initialization, but never `.terraform/` or state files.
 
@@ -51,8 +51,28 @@ This command lists metadata only, not log events. Do not publish raw logs or sec
 
 ## ACM and ECSv1 acceptance
 
-The [ACM module](modules/acm/README.md) requests and validates a new London certificate for `tm.canopyops.faraazmo.co.uk` using the existing public hosted zone. This implements the Terraform-created certificate requirement. It does not yet provide an HTTPS endpoint: the ALB listener, application DNS alias and healthy ECS service remain to be implemented and deployed.
+The [ACM module](modules/acm/README.md) requests and validates a new London certificate for `tm.canopyops.faraazmo.co.uk` using the existing public hosted zone. This implements the Terraform-created certificate requirement. The ALB listener and application DNS alias are now implemented in source, but a healthy ECS service and live HTTPS verification are still required.
 
-The target remains the original ECSv1 acceptance brief, not the separate v2 SQS/Redis/WAF exercise. VPC, subnet, security, ECR, database and certificate source are implemented incrementally, and the owner verified S3 bootstrap/state locking setup. ALB/ECS, the three pipelines, final Terraform-managed HTTPS demo and working pipeline screenshots remain outstanding. Offline tests cannot mark those live acceptance criteria complete.
+The target remains the original ECSv1 acceptance brief, not the separate v2 SQS/Redis/WAF exercise. VPC, subnet, security, ECR, database and certificate source are implemented incrementally, and the owner verified S3 bootstrap/state locking setup. Core ECSv1 Terraform source is implemented, but the three pipelines, live Terraform-managed HTTPS deployment, recovery exercises and final screenshots remain outstanding. Offline tests cannot mark those live acceptance criteria complete.
 
 No existing hosted zone, delegation, ClickOps certificate or old validation CNAME is adopted or deleted by this module. Review any unexpected DNS collision before apply. Keep the new validation CNAME while its certificate remains in use for automatic renewal.
+
+## ALB checkpoint
+
+The [ALB module](modules/alb/README.md) receives public subnet IDs, the ALB security group and the ACM validation-dependent certificate ARN. Both DNS modules share `local.application_hosted_zone` from one root lookup. HTTPS forwards to an IP target group on 8000 with `/health/ready`; HTTP redirects to the custom hostname over HTTPS. ECS will manage target registration, not manually entered IPs.
+
+The new A alias has overwrite disabled and references the new ALB's DNS/canonical zone. Outputs are configuration metadata, not evidence of reachability. Until ECS tasks are healthy the application cannot serve requests, even after ALB provisioning.
+
+ALB deletion protection defaults on. Access logging is enabled by default using a dedicated private, encrypted S3 bucket with seven-day expiry. See [access logging](modules/alb/access-logging.md) for delivery verification and evidence-preserving teardown. Existing external buckets remain an explicit override.
+
+Keep earlier saved checkpoint plans unapplied. Generate a new plan for each source milestone; the eventual full deployment needs a fresh complete plan, security/cost review and a supervised teardown window.
+
+## ECS and full-plan checkpoint
+
+The [ECS module](modules/ecs/README.md) uses a dedicated canopyops-ecsv1 cluster, digest-pinned API/writer/bootstrap definitions, one policy-free task role and separate scoped execution roles. The root reads retained ECR metadata directly rather than reading another stack's state. Defaults provision bootstrap metadata but run no tasks. Activation is gated on owner-verified SQL/secrets and removal of bootstrap access.
+
+The [deployment runbook](deployment.md) separates plan review, fresh scan/spend checks, approved provisioning, secret population, one-off initialization, bounded writer, activation, evidence and supervised teardown. Do not apply until the full plan and costs are reviewed. Live ALB log delivery, CI workflows and live tests are not implied by passing mock tests.
+
+## Security scan status
+
+TFLint Terraform-language checks passed. Offline Trivy HIGH/CRITICAL scanning still fails on the explicitly public ALB and application TCP 443 egress to any IP. See [the exact findings and proposed time-limited decisions](security-review.md). No active waivers or gate weakening were added. This must be reviewed before deployment; the complete source graph is not yet a passed security/release gate. Image findings, AWS permissions and actual network exposure remain separate live checks.

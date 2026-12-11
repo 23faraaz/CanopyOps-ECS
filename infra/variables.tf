@@ -122,3 +122,63 @@ variable "hosted_zone_id" {
   type        = string
   default     = "Z04944632GJ89SE2C3524"
 }
+
+variable "alb_deletion_protection" {
+  description = "Keep enabled until a separately approved teardown-preparation apply."
+  type        = bool
+  default     = true
+}
+
+variable "alb_access_log_bucket" {
+  description = "Optional approved same-region S3 log bucket; null creates a private encrypted bucket with seven-day log expiry."
+  type        = string
+  default     = null
+}
+
+variable "ecr_repository_name" {
+  description = "Retained repository managed by the independent registry state."
+  type        = string
+  default     = "canopyops-ecsv1/api"
+}
+
+variable "application_image_digest" {
+  description = "Last ClickOps runnable amd64 digest, verified on 8 December; recheck availability and native scan before release."
+  type        = string
+  default     = "sha256:78f9867896b0f6af45fe06e8f72decfdaf9d58fcda18c65616aaefd789491053"
+}
+
+variable "enable_database_bootstrap" {
+  description = "Provision the one-off initialization definition/role for the first deployment; disable after successful initialization. Does not run a task."
+  type        = bool
+  default     = true
+}
+
+variable "api_desired_count" {
+  description = "API task count: zero until initialization is verified and bootstrap access is removed."
+  type        = number
+  default     = 0
+}
+
+variable "database_initialized" {
+  description = "Owner attestation that schema, SQL roles and grants were verified."
+  type        = bool
+  default     = false
+}
+
+variable "runtime_secrets_ready" {
+  description = "Owner attestation that reader/writer secret values are populated and match the SQL roles."
+  type        = bool
+  default     = false
+}
+
+variable "generator_cycles" {
+  description = "Bounded synthetic writer cycles; zero/continuous runs are disallowed."
+  type        = number
+  default     = 12
+}
+
+variable "generator_interval_seconds" {
+  description = "Delay between synthetic cycles; total configured run is limited to thirty minutes."
+  type        = number
+  default     = 5
+}
