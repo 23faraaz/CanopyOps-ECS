@@ -22,3 +22,8 @@ output "retention_enabled" {
   description = "Whether Terraform is configured to manage the expiration policy."
   value       = var.enable_lifecycle_policy
 }
+
+output "ecr_publish_role_arn" {
+  description = "Set this public identifier as the GitHub Actions variable ECR_PUBLISH_ROLE_ARN."
+  value       = aws_iam_role.ecr_publish.arn
+}
