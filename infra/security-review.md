@@ -1,23 +1,23 @@
-# Pending security decisions for the ECSv1 rehearsal
+# Scoped security exceptions for the ECSv1 rehearsal
 
-Status: pending owner review. No active scanner waiver or ignore rule has been added. No AWS deployment is authorized by this file.
+Owner decision: on 15 December 2026, the project owner selected the documented scoped-exception approach. Both exceptions expire on 17 December 2026. This record does not authorize an AWS apply or GitHub push.
 
-On 10 December 2026, TFLint 0.66.0 Terraform-language checks passed recursively against the complete public application fixture. This did not install/run the separate AWS ruleset. Trivy 0.76.2 config scanning ran offline with embedded checks and HIGH/CRITICAL exit-code enforcement. It reported two findings and exited 1. No private variable files, AWS state/plans, secret values or credentials were supplied. Embedded checks are not proof of current complete compliance or image vulnerability status.
-
-| Finding | Exact Terraform resource | Existing design | Proposed decision |
+| Finding | Exact resource | Accepted reason | Limits |
 | --- | --- | --- | --- |
-| AWS-0053 / HIGH | module.alb.aws_lb.this (`modules/alb/main.tf`) | Internet-facing ALB required by the ECSv1 custom-domain demo | Approve only this public entry point through 17 December 2026, subject to confirmed 80/443-only ALB ingress, 80-to-443 redirect and validated regional TLS certificate |
-| AWS-0104 / CRITICAL | module.security.aws_vpc_security_group_egress_rule.application_https (`modules/security/main.tf`) | Application tasks use explicit public IPs and TCP 443 egress for ECR/S3 image pulls, Secrets Manager and CloudWatch without NAT/private endpoints | Approve only this TCP 443 egress rule through 17 December 2026; acknowledge that it can reach non-AWS HTTPS destinations |
+| AWS-0053 / HIGH | module.alb.aws_lb.this | Public ALB is the required HTTPS demo entry point | This ALB only; 80/443 ingress, HTTP-to-HTTPS redirect, ACM TLS and private application/database ingress remain enforced |
+| AWS-0104 / CRITICAL | module.security.aws_vpc_security_group_egress_rule.application_https | Public-IP tasks need AWS APIs/image pulls in the no-NAT/no-endpoint design | This rule only, TCP 443 only; destinations remain unrestricted and may include non-AWS hosts |
 
-The second rule is unrestricted by destination IP, not by port/protocol. It does not grant inbound access, arbitrary outbound ports or public PostgreSQL. The other outbound rule is PostgreSQL 5432 to the database group only. Security-group-only filtering cannot limit 443 to AWS domain names. Private endpoints or egress filtering would require a separately reviewed architecture/cost change.
+Inline Trivy annotations sit immediately above the two resources. The egress annotation additionally matches from_port=443, to_port=443 and ip_protocol=tcp, so widening ports/protocol must not remain covered. No global ignore file, severity reduction, continue-on-error or scanner disable is used. Other HIGH/CRITICAL findings remain blocking. Expired exceptions require a fresh review; do not silently extend them.
 
-Required safeguards remain enforced and tested: ALB-only application ingress on 8000, application-only PostgreSQL ingress on 5432, private encrypted RDS with verified TLS clients, no default-group rules, separate secret scopes, no administrator access for API/writer, digest pinning, zero initial tasks, disabled ECS Exec and non-root/read-only containers.
+Required safeguards remain: ALB-only application ingress on 8000, application-only PostgreSQL ingress on 5432, private encrypted RDS, verified TLS database clients, restricted default security group, separate reader/writer secret scopes, digest-pinned images, non-root/read-only containers, disabled ECS Exec and separate temporary bootstrap access.
 
-If approved, add only expiring resource-local annotations for those two resources, keep the scanner's HIGH/CRITICAL failure mode active for everything else, and verify removal/expiry still exposes the findings. Do not add broad/global ignores, suppress all public resources, reduce severity or reinterpret this document as an active waiver. No exception is proposed for any other resource or for container-image CVEs.
+These decisions accept specific design risks; they do not remove them. HTTPS egress is a port restriction, not an AWS-domain restriction. The exception expiry is not a compute-runtime allowance or budget cap. Review current spending and a supervised teardown deadline separately.
 
-A public ALB and port-restricted HTTPS egress are deliberate tradeoffs, not claims of risk removal. The exception expiry is not a compute runtime allowance. A current budget, fresh image scan and supervised teardown deadline must be separately reviewed before provisioning. ALB access logging is now enabled in source with a private dedicated bucket; actual delivery must be verified after apply.
+## Separate ALB log encryption finding
 
+AWS-0132 (HIGH) flags SSE-S3 rather than a customer-managed KMS key. AWS ALB access-log delivery supports only SSE-S3. The log bucket remains encrypted/private with scoped delivery and seven-day lifecycle expiry. This third finding is NOT covered by the above exceptions and remains unsuppressed if the scanner reports it.
 
-## ALB log encryption scanner finding
+References: [Trivy inline exceptions and expiry](https://trivy.dev/docs/latest/scanner/misconfiguration/config/config/#filtering-resources-by-inline-comments), [AWS ALB logging requirements](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/enable-access-logging.html).
+## Offline verification (15 December 2026)
 
-AWS-0132 (HIGH) flags the managed log bucket because it uses SSE-S3 rather than a customer-managed KMS key. AWS ALB access-log delivery supports only SSE-S3. Public access is blocked, ACLs disabled, delivery scoped by region/account/path, and logs expire after seven days. This compatibility finding remains unsuppressed; no security exception has been approved by this change. The earlier two findings also remain open. See [AWS requirements](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/enable-access-logging.html).
+Trivy 0.76.2 with embedded rules suppressed exactly the approved ALB/egress findings. The independent AWS-0132 encryption finding still failed the HIGH/CRITICAL gate. In disposable source-only fixtures, backdating both exceptions restored AWS-0053 and AWS-0104; adding another public ALB and widening the egress port range also restored blocking findings. Fixtures were restored afterward. No AWS credentials, private inputs, live plans/state or actual secret values were used. CI's downloaded rule bundle may report additional findings and must be reviewed independently.

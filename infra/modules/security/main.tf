@@ -77,6 +77,9 @@ resource "aws_vpc_security_group_egress_rule" "connection" {
   tags = merge(var.tags, { Name = "${var.name}-${each.key}-egress" })
 }
 
+# Demo tasks need HTTPS for AWS APIs/image pulls without NAT/endpoints. Destinations are unrestricted.
+# Owner-approved through 17 Dec 2026; this exception applies only to TCP 443.
+#trivy:ignore:AVD-AWS-0104[from_port=443,to_port=443,ip_protocol=tcp]:exp:2026-12-17
 resource "aws_vpc_security_group_egress_rule" "application_https" {
   security_group_id = aws_security_group.this["application"].id
   description       = "HTTPS for image pulls and AWS APIs in the public-subnet no-NAT design"
