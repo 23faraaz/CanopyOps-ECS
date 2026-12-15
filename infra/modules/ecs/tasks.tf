@@ -74,7 +74,12 @@ resource "aws_ecs_task_definition" "this" {
     user                   = "10001:10001"
     readonlyRootFilesystem = true
     stopTimeout            = 30
-    linuxParameters        = { capabilities = { drop = ["ALL"] } }
+    linuxParameters        = { capabilities = { add = [], drop = ["ALL"] } }
+    # Match the empty defaults returned by ECS to avoid revision-only drift.
+    mountPoints    = []
+    systemControls = []
+    volumesFrom    = []
+    portMappings   = []
     environment = [
       for name, value in merge(local.database_environment, { PGUSER = each.value.database_user }) : { name = name, value = value }
     ]

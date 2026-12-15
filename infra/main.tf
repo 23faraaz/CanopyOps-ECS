@@ -66,6 +66,7 @@ module "alb" {
   deletion_protection = var.alb_deletion_protection
   aws_account_id      = var.aws_account_id
   access_log_bucket   = var.alb_access_log_bucket
+  log_force_destroy   = var.alb_log_force_destroy
   tags                = var.tags
 }
 

@@ -1,0 +1,172 @@
+name: Terraform destroy
+
+on:
+  # Never destroy on push, PR or a schedule.
+  workflow_dispatch:
+    inputs:
+      # Typed confirmation identifies the specific stack being removed.
+      confirmation:
+        description: Type DESTROY canopyops-ecsv1
+        required: true
+        type: string
+      # Non-empty versioned log buckets need explicit data-deletion consent.
+      delete_access_logs:
+        description: Allow deletion of this application's ALB access logs and versions
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  # Default token can read source; AWS authentication is granted only per job.
+  contents: read
+
+# Share the deployment lock so deploy and destroy do not overlap.
+concurrency:
+  group: terraform-application-state
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  # Never recreate administrator/bootstrap access during cleanup.
+  TF_VAR_enable_database_bootstrap: 'false'
+  # Preparation stops API tasks before infrastructure removal.
+  TF_VAR_api_desired_count: '0'
+  TF_VAR_database_initialized: 'false'
+  TF_VAR_runtime_secrets_ready: 'false'
+  # These safeguards are changed only after the first approval.
+  TF_VAR_database_deletion_protection: 'false'
+  TF_VAR_alb_deletion_protection: 'false'
+  # Allows object/version cleanup only when the input consent check passes.
+  TF_VAR_alb_log_force_destroy: 'true'
+  # Give each teardown a unique final snapshot name; snapshots remain billable.
+  TF_VAR_database_final_snapshot_identifier: canopyops-ecsv1-final-${{ github.run_id }}-${{ github.run_attempt }}
+  # Set to the currently deployed digest so preparation cannot change the image.
+  TF_VAR_application_image_digest: ${{ vars.APPLICATION_IMAGE_DIGEST }}
+
+jobs:
+  prepare-plan:
+    name: Plan removal of deletion protection
+    # Destruction is permitted only from reviewed main-branch code.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Request a GitHub OIDC token, exchanged for temporary AWS credentials.
+      id-token: write
+    # Pass plan metadata to the next job, never the raw plan or secret values.
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      hash: ${{ steps.plan.outputs.hash }}
+      commit: ${{ steps.plan.outputs.commit }}
+      expires: ${{ steps.plan.outputs.expires }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      - name: Check explicit teardown consent
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          DELETE_LOGS: ${{ inputs.delete_access_logs }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$CONFIRMATION" == 'DESTROY canopyops-ecsv1' && "$DELETE_LOGS" == 'true' ]] || { echo 'Explicit stack and access-log deletion consent required'; exit 1; }
+          python scripts/ci/terraform_plan.py environment terraform-destroy
+      - uses: ./.github/actions/terraform-setup
+        with:
+          # Plan role reads infrastructure; it cannot provision or delete resources.
+          role-arn: ${{ vars.TF_PLAN_ROLE_ARN }}
+      # Prepare a non-destructive plan to stop tasks and remove deletion protection.
+      - name: Plan only the teardown safeguards
+        id: plan
+        run: python scripts/ci/terraform_plan.py plan prepare
+
+  prepare-apply:
+    name: Approve teardown preparation
+    # First approval: apply preparation, not the actual infrastructure deletion.
+    needs: prepare-plan
+    environment: terraform-destroy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      # Request a GitHub OIDC token, exchanged for temporary AWS credentials.
+      id-token: write
+    env:
+      # Apply only the preparation plan generated earlier in this run.
+      PLAN_KEY: ${{ needs.prepare-plan.outputs.key }}
+      PLAN_HASH: ${{ needs.prepare-plan.outputs.hash }}
+      PLAN_COMMIT: ${{ needs.prepare-plan.outputs.commit }}
+      PLAN_EXPIRES: ${{ needs.prepare-plan.outputs.expires }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      - uses: ./.github/actions/terraform-setup
+        with:
+          # Teardown uses its own role, separate from publishing and deployment.
+          role-arn: ${{ vars.TF_DESTROY_ROLE_ARN }}
+      # Check plan identity/expiry before applying only the approved preparation.
+      - run: python scripts/ci/terraform_plan.py apply prepare
+
+  destroy-plan:
+    name: Plan application destruction
+    # Read the prepared state and generate a fresh delete-only application plan.
+    needs: prepare-apply
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Request a GitHub OIDC token, exchanged for temporary AWS credentials.
+      id-token: write
+    # Pass plan metadata to the next job, never the raw plan or secret values.
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      hash: ${{ steps.plan.outputs.hash }}
+      commit: ${{ steps.plan.outputs.commit }}
+      expires: ${{ steps.plan.outputs.expires }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      - uses: ./.github/actions/terraform-setup
+        with:
+          # Plan role reads infrastructure; it cannot provision or delete resources.
+          role-arn: ${{ vars.TF_PLAN_ROLE_ARN }}
+      - name: Save delete-only application plan
+        id: plan
+        run: python scripts/ci/terraform_plan.py plan destroy
+
+  destroy-apply:
+    name: Approve and destroy application
+    # Second approval: inspect exactly which application resources will be deleted.
+    needs: destroy-plan
+    environment: terraform-destroy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      # Request a GitHub OIDC token, exchanged for temporary AWS credentials.
+      id-token: write
+    env:
+      # Apply only the deletion plan that reviewers approved.
+      PLAN_KEY: ${{ needs.destroy-plan.outputs.key }}
+      PLAN_HASH: ${{ needs.destroy-plan.outputs.hash }}
+      PLAN_COMMIT: ${{ needs.destroy-plan.outputs.commit }}
+      PLAN_EXPIRES: ${{ needs.destroy-plan.outputs.expires }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      - uses: ./.github/actions/terraform-setup
+        with:
+          # Teardown uses its own role, separate from publishing and deployment.
+          role-arn: ${{ vars.TF_DESTROY_ROLE_ARN }}
+      # This applies the saved -destroy plan, not an unreviewed terraform destroy command.
+      # State bucket, retained registry and shared OIDC setup are outside this state.
+      - run: python scripts/ci/terraform_plan.py apply destroy

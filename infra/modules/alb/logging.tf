@@ -4,9 +4,10 @@ locals {
 }
 
 resource "aws_s3_bucket" "access_logs" {
-  count         = local.manage_access_log_bucket ? 1 : 0
-  bucket        = local.access_log_bucket_name
-  force_destroy = false
+  count  = local.manage_access_log_bucket ? 1 : 0
+  bucket = local.access_log_bucket_name
+  # Leave logs protected unless teardown explicitly opts in.
+  force_destroy = var.log_force_destroy
   tags          = merge(var.tags, { Name = local.access_log_bucket_name })
 }
 

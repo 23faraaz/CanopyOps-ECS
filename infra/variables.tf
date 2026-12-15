@@ -182,3 +182,9 @@ variable "generator_interval_seconds" {
   type        = number
   default     = 5
 }
+
+variable "alb_log_force_destroy" {
+  description = "Allow deletion of access-log objects/versions only during an explicitly approved teardown."
+  type        = bool
+  default     = false
+}
