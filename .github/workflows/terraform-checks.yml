@@ -1,5 +1,66 @@
+
+name: Terraform checks
+
+on:
+  # Check proposed infrastructure changes before merging.
+  pull_request:
+  push:
+    branches: [main]
+  # Let the deployment workflow reuse these checks.
+  workflow_call:
+  # Allow a manual check from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Terraform (${{ matrix.root }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [infra, infra/bootstrap, infra/registry]
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: '1.17.2'
+          terraform_wrapper: false
+
+      # Reject formatting differences without rewriting source.
+      - name: Check formatting
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: terraform -chdir="$TF_ROOT" fmt -check -recursive
+
+      # Initialize without accessing the remote S3 backend.
+      - name: Initialize without backend credentials
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: terraform -chdir="$TF_ROOT" init -backend=false -input=false -lockfile=readonly
+
+      # Validate configuration and test mocked infrastructure.
+      - name: Validate and run mocked tests
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: |
+          terraform -chdir="$TF_ROOT" validate
+          terraform -chdir="$TF_ROOT" test -no-color
+
+      # Test deletion boundaries, snapshots and plan expiry.
+      - name: Test saved-plan safety checks
+        if: matrix.root == 'infra'
+        run: python -m unittest discover -s tests/ci -v
+
       - name: Lint Terraform
-        # Pinned containers keep tooling consistent without extra installer scripts.
+        # Pinned container ensures consistent tooling.
         env:
           TF_ROOT: ${{ matrix.root }}
         run: |
@@ -23,3 +84,60 @@
             --exit-code 1 "$TF_ROOT"
 
   pr-plan:
+    name: Review application plan
+
+    # AWS planning starts only after all static checks pass.
+    needs: checks
+
+    # Forked pull requests never receive AWS access.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+
+    # Required reviewers must approve access to the planning role.
+    environment: terraform-plan
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      # Exchange GitHub OIDC tokens for temporary AWS credentials.
+      id-token: write
+
+    concurrency:
+      group: terraform-application-state
+      cancel-in-progress: false
+
+    env:
+      TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+
+      # Keep temporary database bootstrap access removed.
+      TF_VAR_enable_database_bootstrap: 'false'
+
+      # Preserve the owner's configured runtime mode.
+      # Pull request plans never apply infrastructure changes.
+      TF_VAR_api_desired_count: ${{ vars.TF_API_DESIRED_COUNT || '0' }}
+      TF_VAR_database_initialized: ${{ vars.TF_DATABASE_READY || 'false' }}
+      TF_VAR_runtime_secrets_ready: ${{ vars.TF_DATABASE_READY || 'false' }}
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # Verify that the approval environment is protected.
+      - name: Verify approval environment exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci/terraform_plan.py environment terraform-plan
+
+      # Install Terraform, authenticate using OIDC and initialize state.
+      - uses: ./.github/actions/terraform-setup
+        with:
+          role-arn: ${{ vars.TF_PLAN_ROLE_ARN }}
+
+      # Generate a sanitized review summary.
+      # Deployment creates a separate fresh plan.
+      - name: Generate sanitized review summary
+        run: python scripts/ci/terraform_plan.py plan deploy
