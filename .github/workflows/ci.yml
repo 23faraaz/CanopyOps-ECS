@@ -124,6 +124,10 @@ jobs:
             echo '::error::Set ECR_PUBLISH_ROLE_ARN to the dedicated publishing role in account 667819981432.'
             exit 1
           fi
+
+      - name: Clear stale Docker Hub credentials
+        run: docker logout
+
       - name: Build commit-tagged application image
         # Use the repository Dockerfile and the architecture used by our Fargate tasks.
         # GITHUB_SHA is the full commit ID, so every source revision gets its own tag.
