@@ -32,3 +32,7 @@ Before restoring, stop concurrent Terraform runs, make sure you have exclusive a
 Recovery has yet to be tested against AWS.
 
 S3 version recovery · Terraform S3 backend and locking
+
+## Customer-managed state encryption
+
+The state bucket now defaults to a rotating retained CMK. Follow the [staged KMS migration](../../docs/state-kms-migration.md) before applying: explicit administrator/backend roles are required, all clients must reconfigure their existing backend with the key ARN, and KMS-only write enforcement is enabled only after verification. No state contents or credentials need to be shared.

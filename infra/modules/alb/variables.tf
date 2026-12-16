@@ -115,3 +115,8 @@ variable "aws_account_id" {
     error_message = "Provide a twelve-digit AWS account ID."
   }
 }
+variable "log_force_destroy" {
+  description = "Explicit teardown consent to remove bucket contents, including log versions."
+  type        = bool
+  default     = false
+}

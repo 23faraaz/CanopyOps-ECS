@@ -10,6 +10,6 @@ An external bucket override remains supported; its owner is responsible for the 
 
 After apply, request the HTTPS app and verify actual log objects arrive under the configured prefix. Configuration alone does not prove delivery. S3 storage/requests incur charges. Logs may contain client IPs and URL/query information; keep secrets out of URLs.
 
-The managed bucket uses `force_destroy = false`: Terraform will not silently erase evidence. Before teardown, explicitly decide whether to retain/export logs or authorize emptying this exact bucket, including versions, after ALB removal. Never empty the state bucket. Seven-day lifecycle retention does not guarantee the log bucket is immediately empty at teardown.
+The managed bucket defaults to `force_destroy = false`: Terraform will not silently erase evidence. The manual destroy workflow requires explicit consent before setting `alb_log_force_destroy=true`, which permits deletion of log objects and versions. Before teardown, explicitly decide whether to retain/export logs or authorize emptying this exact bucket, including versions, after ALB removal. Never empty the state bucket. Seven-day lifecycle retention does not guarantee the log bucket is immediately empty at teardown.
 
 This adds seven managed S3 resources to the default application plan (expected total 59 creates if nothing has yet been applied). Regenerate the saved plan; do not apply the old 52-resource plan. No AWS deployment or GitHub push is performed by this source change.

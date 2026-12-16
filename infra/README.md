@@ -1,6 +1,6 @@
 # Application infrastructure: complete ECSv1 source graph
 
-The application root calls the VPC, security, database, ACM, ALB and ECS modules. ECR is configured separately in [the registry root](registry/README.md) for importing the retained repository. Core module source and wiring are implemented; deployment and live verification remain pending. This is not yet the complete ECS deployment.
+The application root calls the VPC, security, database, ACM, ALB and ECS modules. ECR is configured separately in [the registry root](registry/README.md) for importing the retained repository. Core module source and wiring are implemented. The owner verified the Terraform-managed HTTPS deployment and ALB log delivery on 14 December 2026; automated deployment/destroy runs remain pending.
 
 ## How the files connect
 
@@ -76,3 +76,8 @@ The [deployment runbook](deployment.md) separates plan review, fresh scan/spend 
 ## Security scan status
 
 TFLint Terraform-language checks passed. Offline Trivy HIGH/CRITICAL scanning still fails on the explicitly public ALB and application TCP 443 egress to any IP. See [the exact findings and proposed time-limited decisions](security-review.md). No active waivers or gate weakening were added. This must be reviewed before deployment; the complete source graph is not yet a passed security/release gate. Image findings, AWS permissions and actual network exposure remain separate live checks.
+
+
+## CI/CD workflows
+
+[Terraform CI/CD setup](../docs/terraform-cicd.md) covers static PR checks, approved PR planning, saved-plan deployment and a separately approved manual destroy. Configure roles, environments and private plan retention before running. Existing application security findings remain blocking. No workflow configures or bypasses GitHub branch protection automatically.

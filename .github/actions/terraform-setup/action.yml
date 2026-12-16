@@ -1,0 +1,46 @@
+name: Terraform application setup
+description: Install Terraform, assume an OIDC role and initialize only application state.
+inputs:
+  role-arn:
+    description: Dedicated plan, deploy or destroy role ARN.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Install Terraform 1.17.2 so plan and apply use the same CLI version.
+    - name: Install Terraform
+      uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+      with:
+        terraform_version: '1.17.2'
+        terraform_wrapper: false
+    # Reject missing or malformed role ARNs and roles outside our AWS account.
+    - name: Validate AWS role
+      shell: bash
+      env:
+        ROLE_ARN: ${{ inputs.role-arn }}
+      run: |
+        set -euo pipefail
+        [[ "$ROLE_ARN" =~ ^arn:aws:iam::667819981432:role/[A-Za-z0-9+=,.@_/-]+$ ]] || { echo 'Configure the dedicated Terraform role ARN first'; exit 1; }
+    # Exchange GitHub's OIDC token for temporary AWS credentials; no stored access keys.
+    - name: Authenticate using OIDC
+      uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+      with:
+        role-to-assume: ${{ inputs.role-arn }}
+        aws-region: eu-west-2
+        allowed-account-ids: '667819981432'
+        role-duration-seconds: 7200
+        unset-current-credentials: true
+    # Connect only to the application's S3 backend, keeping registry/bootstrap state separate.
+    # Native state locking is enabled in infra/backend.tf; init configures that backend.
+    - name: Initialize application state
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        : "${TF_STATE_KMS_KEY_ARN:?TF_STATE_KMS_KEY_ARN is required}"
+
+        terraform -chdir=infra init -input=false -lockfile=readonly \
+          -backend-config='bucket=canopyops-ecsv1-tfstate-667819981432' \
+          -backend-config='key=application/terraform.tfstate' \
+          -backend-config='region=eu-west-2' \
+          -backend-config="kms_key_id=${TF_STATE_KMS_KEY_ARN}"

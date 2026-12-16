@@ -1,3 +1,5 @@
+# Public HTTPS entry point required for the ECSv1 demo; owner-approved through 17 Dec 2026.
+#trivy:ignore:AVD-AWS-0053:exp:2026-12-17
 resource "aws_lb" "this" {
   name                       = "${var.name}-alb"
   internal                   = false

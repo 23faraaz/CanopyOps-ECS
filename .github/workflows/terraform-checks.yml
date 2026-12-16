@@ -1,0 +1,121 @@
+name: Terraform checks
+
+on:
+  # Check proposed infrastructure changes before merging.
+  pull_request:
+  push:
+    branches: [main]
+  # Let the deployment workflow reuse these checks instead of duplicating them.
+  workflow_call:
+  # Also allow a manual check from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  # Default token can read source; AWS authentication is granted only per job.
+  contents: read
+
+jobs:
+  checks:
+    name: Terraform (${{ matrix.root }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # Finish checking the other roots even if one root fails.
+      fail-fast: false
+      matrix:
+        # Three parallel jobs: application, state foundation and retained ECR setup.
+        root: [infra, infra/bootstrap, infra/registry]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: '1.17.2'
+          # Use normal Terraform exit codes/output without the action wrapper.
+          terraform_wrapper: false
+      # Reject formatting differences without rewriting source.
+      - name: Check formatting
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: terraform -chdir="$TF_ROOT" fmt -check -recursive
+      # Install locked providers/modules without contacting the S3 state backend.
+      - name: Initialize without backend credentials
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: terraform -chdir="$TF_ROOT" init -backend=false -input=false -lockfile=readonly
+      # Validate configuration, then test synthetic infrastructure without AWS.
+      - name: Validate and run mocked tests
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: |
+          terraform -chdir="$TF_ROOT" validate
+          terraform -chdir="$TF_ROOT" test -no-color
+      # Check deletion boundaries, required snapshots and plan expiry using fake plans.
+      - name: Test saved-plan safety checks
+        if: matrix.root == 'infra'
+        run: python -m unittest discover -s tests/ci -v
+      - name: Lint Terraform
+        # Pinned containers keep tooling consistent without extra installer scripts.
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: |
+          docker run --rm --network none -v "$GITHUB_WORKSPACE:/work:ro" -w "/work/$TF_ROOT" \
+            ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc --recursive
+      - name: Security scan
+        # Existing HIGH/CRITICAL findings remain blocking; no blanket ignore list.
+        env:
+          TF_ROOT: ${{ matrix.root }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
+            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+            config --severity HIGH,CRITICAL --exit-code 1 "$TF_ROOT"
+
+  pr-plan:
+    name: Review application plan
+    # AWS planning starts only after all three static-check jobs pass.
+    needs: checks
+    # Same-repository PRs require environment approval; forks never receive AWS access.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Required reviewers must approve access to the read-only planning role.
+    environment: terraform-plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Request a GitHub OIDC token, exchanged for temporary AWS credentials.
+      id-token: write
+    concurrency:
+      group: terraform-application-state
+      # Do not interrupt another operation using the same application state.
+      cancel-in-progress: false
+    env:
+      # Public key ARN configured after the reviewed bootstrap migration.
+      TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      # TF_VAR_ names become Terraform inputs; keep temporary bootstrap access removed.
+      TF_VAR_enable_database_bootstrap: 'false'
+      # Preserve the owner's configured runtime mode; PR plans never apply it.
+      TF_VAR_api_desired_count: ${{ vars.TF_API_DESIRED_COUNT || '0' }}
+      TF_VAR_database_initialized: ${{ vars.TF_DATABASE_READY || 'false' }}
+      TF_VAR_runtime_secrets_ready: ${{ vars.TF_DATABASE_READY || 'false' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      # Fail if the environment exists without required-reviewer protection.
+      - name: Verify approval environment exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci/terraform_plan.py environment terraform-plan
+      # Shared setup installs Terraform, authenticates, then initializes application state.
+      - uses: ./.github/actions/terraform-setup
+        with:
+          # Plan role reads infrastructure; it cannot provision or delete resources.
+          role-arn: ${{ vars.TF_PLAN_ROLE_ARN }}
+      - name: Generate sanitized review summary
+        # The encrypted saved plan is for review only; deployment creates a fresh one.
+        run: python scripts/ci/terraform_plan.py plan deploy
