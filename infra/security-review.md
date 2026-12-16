@@ -21,3 +21,7 @@ References: [Trivy inline exceptions and expiry](https://trivy.dev/docs/latest/s
 ## Offline verification (15 December 2026)
 
 Trivy 0.76.2 with embedded rules suppressed exactly the approved ALB/egress findings. The independent AWS-0132 encryption finding still failed the HIGH/CRITICAL gate. In disposable source-only fixtures, backdating both exceptions restored AWS-0053 and AWS-0104; adding another public ALB and widening the egress port range also restored blocking findings. Fixtures were restored afterward. No AWS credentials, private inputs, live plans/state or actual secret values were used. CI's downloaded rule bundle may report additional findings and must be reviewed independently.
+
+## State-key improvement (15 December 2026)
+
+The owner selected customer-managed KMS for Terraform state. Bootstrap source now configures a retained rotating key and scoped S3-mediated usage. This resolves the state bucket's AWS-0132 configuration finding without an exception. Live adoption requires the staged migration and access verification; no live bucket/key changes were performed by the assistant. The separate ALB log bucket must remain SSE-S3 and its AWS-0132 finding remains unsuppressed.

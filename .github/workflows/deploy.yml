@@ -1,0 +1,142 @@
+name: Terraform deploy
+
+on:
+  # Run from main after the PR has passed required checks and been merged.
+  workflow_dispatch:
+    inputs:
+      # Pin deployment to reviewed image content, not a movable latest tag.
+      image_digest:
+        description: 'Reviewed ECR image digest (sha256: followed by 64 hex digits)'
+        required: true
+        type: string
+      # Keep new databases stopped until their initialization has been verified.
+      api_tasks:
+        description: Start stopped for first provisioning; choose 1 only after SQL verification
+        type: choice
+        options: ['0', '1']
+        default: '0'
+      # Owner attestation; this workflow does not initialize SQL or fetch passwords.
+      database_ready:
+        description: Reader/writer passwords, schema and permissions have been verified
+        type: boolean
+        default: false
+
+permissions:
+  # Default token can read source; AWS authentication is granted only per job.
+  contents: read
+
+# Shared with destroy: never interleave infrastructure changes while awaiting approval.
+concurrency:
+  group: terraform-application-state
+  cancel-in-progress: false
+
+# These Terraform inputs stay the same for planning and applying this run.
+env:
+  # Use the same retained KMS key for state, lockfiles and saved plans.
+  TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  TF_VAR_enable_database_bootstrap: 'false'
+  TF_VAR_application_image_digest: ${{ inputs.image_digest }}
+  TF_VAR_api_desired_count: ${{ inputs.api_tasks }}
+  TF_VAR_database_initialized: ${{ inputs.database_ready }}
+  TF_VAR_runtime_secrets_ready: ${{ inputs.database_ready }}
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    # Reuse the same checks required on PRs; no copy of the check commands.
+    uses: ./.github/workflows/terraform-checks.yml
+
+  plan:
+    name: Plan application deployment
+    # A failed validation/security job stops deployment before AWS planning.
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Request a GitHub OIDC token, exchanged for temporary AWS credentials.
+      id-token: write
+    # Pass plan metadata to the next job, never the raw plan or secret values.
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      hash: ${{ steps.plan.outputs.hash }}
+      commit: ${{ steps.plan.outputs.commit }}
+      expires: ${{ steps.plan.outputs.expires }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      # Refuse to proceed if GitHub reviewers or the main-only environment rule are missing.
+      - name: Require a configured approval gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci/terraform_plan.py environment terraform-deploy
+      - uses: ./.github/actions/terraform-setup
+        with:
+          # Plan role reads infrastructure; it cannot provision or delete resources.
+          role-arn: ${{ vars.TF_PLAN_ROLE_ARN }}
+      - name: Save the exact reviewed plan privately
+        id: plan
+        run: python scripts/ci/terraform_plan.py plan deploy
+
+  apply:
+    name: Approve and apply saved deployment plan
+    # Review the plan summary before approving this dependent job.
+    needs: plan
+    # GitHub pauses here for required reviewers, before granting the apply role.
+    environment: terraform-deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      # Request a GitHub OIDC token, exchanged for temporary AWS credentials.
+      id-token: write
+    env:
+      # S3 key locates the private plan; hash/commit/expiry bind approval to it.
+      PLAN_KEY: ${{ needs.plan.outputs.key }}
+      PLAN_HASH: ${{ needs.plan.outputs.hash }}
+      PLAN_COMMIT: ${{ needs.plan.outputs.commit }}
+      PLAN_EXPIRES: ${{ needs.plan.outputs.expires }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # Keep the checkout token out of Git configuration.
+          persist-credentials: false
+      - uses: ./.github/actions/terraform-setup
+        with:
+          # Provisioning permissions are available only after deployment approval.
+          role-arn: ${{ vars.TF_DEPLOY_ROLE_ARN }}
+      # Reject an expired, changed or different-commit plan; never silently replan.
+      - name: Verify checksum and apply without replanning
+        run: python scripts/ci/terraform_plan.py apply deploy
+      - name: Summarize provisioning-only run
+        if: inputs.api_tasks == '0'
+        run: echo 'Infrastructure applied with API tasks at zero; application health was not checked.' >> "$GITHUB_STEP_SUMMARY"
+
+  health:
+    name: Post-deploy HTTPS check
+    needs: apply
+    # A stopped first-provisioning service cannot serve HTTP; report it separately.
+    if: inputs.api_tasks == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check liveness and database readiness
+        id: health
+        # Retry briefly for target registration. TLS verification remains enabled.
+        run: bash scripts/ci/healthcheck.sh
+      - name: Summarize health result
+        if: always()
+        env:
+          RESULT: ${{ steps.health.outcome }}
+        run: |
+          printf '### Post-deploy check\n\n- App: https://tm.canopyops.faraazmo.co.uk/\n- /health and /health/ready: %s\n- Commit: %s\n' \
+            "$RESULT" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

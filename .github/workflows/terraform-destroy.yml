@@ -26,6 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Use the same retained KMS key for state, lockfiles and saved plans.
+  TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
   TF_IN_AUTOMATION: 'true'
   TF_INPUT: 'false'
   # Never recreate administrator/bootstrap access during cleanup.

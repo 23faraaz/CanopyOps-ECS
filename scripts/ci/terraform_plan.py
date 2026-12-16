@@ -96,6 +96,9 @@ def main():
     path = folder / "application.tfplan"
     if operation == "plan":
         mode = value
+        key_arn = os.environ.get("TF_STATE_KMS_KEY_ARN", "")
+        if not re.fullmatch(r"arn:aws:kms:eu-west-2:667819981432:key/[a-f0-9-]{36}", key_arn):
+            raise ValueError("Configure TF_STATE_KMS_KEY_ARN before generating a private plan")
         command = ["terraform", "-chdir=infra", "plan", "-input=false", "-no-color", "-lock-timeout=60s", f"-out={path}"]
         if mode == "destroy":
             command.append("-destroy")
@@ -105,7 +108,7 @@ def main():
         key = f"ci-plans/{os.environ['GITHUB_REPOSITORY_ID']}/{os.environ['GITHUB_RUN_ID']}/{os.environ['GITHUB_RUN_ATTEMPT']}/{mode}.tfplan"
         # Encrypted S3 storage, never GitHub artifacts or public plan logs.
         run("aws", "s3api", "put-object", "--bucket", BUCKET, "--key", key,
-            "--body", str(path), "--server-side-encryption", "AES256")
+            "--body", str(path), "--server-side-encryption", "aws:kms", "--ssekms-key-id", key_arn)
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             output.write(f"key={key}\nhash={hashlib.sha256(path.read_bytes()).hexdigest()}\ncommit={os.environ['GITHUB_SHA']}\nexpires={int(time.time()) + 7200}\n")
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:

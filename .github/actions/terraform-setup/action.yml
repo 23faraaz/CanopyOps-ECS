@@ -35,7 +35,12 @@ runs:
     - name: Initialize application state
       shell: bash
       run: |
+        set -euo pipefail
+
+        : "${TF_STATE_KMS_KEY_ARN:?TF_STATE_KMS_KEY_ARN is required}"
+
         terraform -chdir=infra init -input=false -lockfile=readonly \
           -backend-config='bucket=canopyops-ecsv1-tfstate-667819981432' \
           -backend-config='key=application/terraform.tfstate' \
-          -backend-config='region=eu-west-2'
+          -backend-config='region=eu-west-2' \
+          -backend-config="kms_key_id=${TF_STATE_KMS_KEY_ARN}"

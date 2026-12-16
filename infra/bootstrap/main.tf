@@ -20,8 +20,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.state.arn
     }
+    # Keep object-level encryption context so key use stays scoped to state/lock/plan paths.
     bucket_key_enabled = false
   }
 }
@@ -85,7 +87,7 @@ resource "aws_s3_bucket_policy" "state" {
         Resource  = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
         Condition = { Bool = { "aws:SecureTransport" = "false" } }
       }
-    ], local.recovery_statements)
+    ], local.recovery_statements, local.kms_enforcement_statements)
   })
 
   depends_on = [aws_s3_bucket_public_access_block.state]

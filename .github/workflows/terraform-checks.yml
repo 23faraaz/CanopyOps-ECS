@@ -91,6 +91,8 @@ jobs:
       # Do not interrupt another operation using the same application state.
       cancel-in-progress: false
     env:
+      # Public key ARN configured after the reviewed bootstrap migration.
+      TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: 'false'
       # TF_VAR_ names become Terraform inputs; keep temporary bootstrap access removed.

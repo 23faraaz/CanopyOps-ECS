@@ -1,5 +1,6 @@
 """Synthetic plan-policy tests; no Terraform state, secrets or AWS calls."""
 import importlib.util
+import tempfile
 from unittest.mock import patch
 import unittest
 from pathlib import Path
@@ -71,3 +72,31 @@ class ReviewTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ci.main()
                 command.assert_not_called()
+    def test_plan_requires_expected_account_kms_key_before_aws(self):
+        for key in ["", "arn:aws:kms:eu-west-2:999999999999:key/00000000-0000-0000-0000-000000000000"]:
+            with self.subTest(key=key), patch.dict("os.environ", {
+                "RUNNER_TEMP": "/tmp", "TF_STATE_KMS_KEY_ARN": key
+            }, clear=True), patch("sys.argv", ["terraform_plan.py", "plan", "deploy"]):
+                with patch.object(ci, "run") as command:
+                    with self.assertRaises(ValueError):
+                        ci.main()
+                    command.assert_not_called()
+
+    def test_saved_plan_upload_uses_the_configured_cmk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            (path / "application.tfplan").write_bytes(b"synthetic plan fixture")
+            key = "arn:aws:kms:eu-west-2:667819981432:key/00000000-0000-0000-0000-000000000000"
+            settings = {"RUNNER_TEMP": folder, "TF_STATE_KMS_KEY_ARN": key,
+                        "GITHUB_REPOSITORY_ID": "fixture", "GITHUB_RUN_ID": "1",
+                        "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "synthetic",
+                        "GITHUB_OUTPUT": str(path / "outputs"),
+                        "GITHUB_STEP_SUMMARY": str(path / "summary")}
+            with patch.dict("os.environ", settings, clear=True), patch("sys.argv", ["terraform_plan.py", "plan", "deploy"]):
+                with patch.object(ci, "run", side_effect=[b"", b'{"resource_changes":[]}', b"{}"]) as command:
+                    ci.main()
+                    upload = command.call_args_list[-1].args
+                    self.assertEqual(upload[upload.index("--server-side-encryption") + 1], "aws:kms")
+                    self.assertEqual(upload[upload.index("--ssekms-key-id") + 1], key)
+                    self.assertNotIn("AES256", upload)
+                    self.assertFalse((path / "application.tfplan").exists())

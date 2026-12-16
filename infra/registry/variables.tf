@@ -70,3 +70,16 @@ variable "github_oidc_subject" {
     error_message = "Trust must name only 23faraaz/CanopyOps-ECS on main, using its actual GitHub subject format."
   }
 }
+
+variable "state_kms_key_arn" {
+  description = "ARN of the KMS key used to encrypt Terraform state."
+  type        = string
+
+  validation {
+    condition = can(regex(
+      "^arn:aws:kms:${var.aws_region}:${var.aws_account_id}:key/[a-f0-9-]{36}$",
+      var.state_kms_key_arn
+    ))
+    error_message = "Provide a KMS key ARN from the expected account and region."
+  }
+}
