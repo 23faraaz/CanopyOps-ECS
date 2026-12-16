@@ -69,13 +69,13 @@ jobs:
 
       - name: Security scan
         # HIGH/CRITICAL findings remain blocking.
-        # Scan Terraform source separately from saved plan snapshots.
+        # Use the official digest-pinned Trivy image from GHCR.
         # Apply documented, path-specific security exceptions.
         env:
           TF_ROOT: ${{ matrix.root }}
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
-            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+            ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
             config \
             --misconfig-scanners terraform \
             --ignorefile /work/.trivyignore.yaml \
