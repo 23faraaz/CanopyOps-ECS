@@ -28,6 +28,7 @@ resource "aws_s3_bucket_ownership_controls" "access_logs" {
   }
 }
 
+
 # ALB delivery supports SSE-S3, not SSE-KMS.
 resource "aws_s3_bucket_server_side_encryption_configuration" "access_logs" {
   count  = local.manage_access_log_bucket ? 1 : 0
