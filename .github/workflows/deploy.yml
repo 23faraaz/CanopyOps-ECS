@@ -45,7 +45,11 @@ env:
 jobs:
   checks:
     if: github.ref == 'refs/heads/main'
-    # Reuse the same checks required on PRs; no copy of the check commands.
+    permissions:
+      contents: read
+      # Permit the OIDC-enabled job declared by the reusable workflow.
+      id-token: write
+    # Reuse the same checks required on PRs.
     uses: ./.github/workflows/terraform-checks.yml
 
   plan:
@@ -69,15 +73,18 @@ jobs:
         with:
           # Keep the checkout token out of Git configuration.
           persist-credentials: false
+
       # Refuse to proceed if GitHub reviewers or the main-only environment rule are missing.
       - name: Require a configured approval gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci/terraform_plan.py environment terraform-deploy
+
       - uses: ./.github/actions/terraform-setup
         with:
           # Plan role reads infrastructure; it cannot provision or delete resources.
           role-arn: ${{ vars.TF_PLAN_ROLE_ARN }}
+
       - name: Save the exact reviewed plan privately
         id: plan
         run: python scripts/ci/terraform_plan.py plan deploy
@@ -105,13 +112,16 @@ jobs:
         with:
           # Keep the checkout token out of Git configuration.
           persist-credentials: false
+
       - uses: ./.github/actions/terraform-setup
         with:
           # Provisioning permissions are available only after deployment approval.
           role-arn: ${{ vars.TF_DEPLOY_ROLE_ARN }}
+
       # Reject an expired, changed or different-commit plan; never silently replan.
       - name: Verify checksum and apply without replanning
         run: python scripts/ci/terraform_plan.py apply deploy
+
       - name: Summarize provisioning-only run
         if: inputs.api_tasks == '0'
         run: echo 'Infrastructure applied with API tasks at zero; application health was not checked.' >> "$GITHUB_STEP_SUMMARY"
@@ -129,10 +139,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+
       - name: Check liveness and database readiness
         id: health
         # Retry briefly for target registration. TLS verification remains enabled.
         run: bash scripts/ci/healthcheck.sh
+
       - name: Summarize health result
         if: always()
         env:
