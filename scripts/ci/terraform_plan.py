@@ -15,9 +15,20 @@ MODULES = {"vpc", "security", "database", "acm", "alb", "ecs"}
 
 def run(*command):
     result = subprocess.run(command, capture_output=True, check=False)
+
     if result.returncode:
-        # Terraform errors can contain state/SQL/secret details; never echo captured output.
-        raise RuntimeError(f"{command[0]} operation failed; inspect IAM/CloudTrail or diagnose privately")
+        operation = command[0]
+
+        if command[0] == "terraform" and len(command) > 2:
+            operation = f"terraform {command[2]}"
+        elif command[0] == "aws" and len(command) > 2:
+            operation = f"aws {command[1]} {command[2]}"
+
+        raise RuntimeError(
+            f"{operation} failed with exit code {result.returncode}; "
+            "inspect IAM/CloudTrail or diagnose privately"
+        )
+
     return result.stdout
 
 

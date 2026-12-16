@@ -224,6 +224,7 @@ resource "aws_iam_role_policy" "terraform_infrastructure_read" {
 
         Action = [
           "ec2:DescribeVpcs",
+          "ec2:DescribeNetworkAcls",
           "ec2:DescribeVpcAttribute",
           "ec2:DescribeSubnets",
           "ec2:DescribeRouteTables",
@@ -463,7 +464,14 @@ resource "aws_iam_role_policy" "terraform_alb_logs_read" {
         "s3:GetLifecycleConfiguration",
         "s3:GetBucketTagging",
         "s3:GetBucketAcl",
-        "s3:ListBucket"
+        "s3:ListBucket",
+        "s3:GetBucketCORS",
+        "s3:GetBucketWebsite",
+        "s3:GetAccelerateConfiguration",
+        "s3:GetBucketRequestPayment",
+        "s3:GetBucketLogging",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetReplicationConfiguration"
       ]
 
       Resource = local.ci_alb_logs_bucket_arn
