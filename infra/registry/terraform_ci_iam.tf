@@ -466,7 +466,12 @@ resource "aws_iam_role_policy" "terraform_alb_logs_read" {
         "s3:GetBucketAcl",
         "s3:ListBucket",
         "s3:GetBucketCORS",
-        "s3:GetBucketWebsite"
+        "s3:GetBucketWebsite",
+        "s3:GetAccelerateConfiguration",
+        "s3:GetBucketRequestPayment",
+        "s3:GetBucketLogging",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:GetReplicationConfiguration"
       ]
 
       Resource = local.ci_alb_logs_bucket_arn
