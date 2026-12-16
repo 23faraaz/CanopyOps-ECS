@@ -52,6 +52,8 @@ module "acm" {
   tags        = var.tags
 }
 
+# ALB access-log delivery requires SSE-S3.
+#trivy:ignore:AVD-AWS-0132
 module "alb" {
   source = "./modules/alb"
 

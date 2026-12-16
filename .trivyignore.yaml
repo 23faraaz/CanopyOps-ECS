@@ -1,0 +1,5 @@
+misconfigurations:
+  - id: AWS-0132
+    paths:
+      - "modules/alb/logging.tf"
+    statement: "AWS ALB access-log delivery requires SSE-S3."

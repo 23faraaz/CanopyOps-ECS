@@ -63,3 +63,22 @@ Security scanner findings should be evaluated against service-specific requireme
 - [Trivy — AWS-0132 security finding](https://avd.aquasec.com/misconfig/aws-0132)
 
 Review this exception if AWS introduces SSE-KMS support for ALB access-log delivery.
+
+### Additional Root Cause
+
+Local Trivy scans detected saved Terraform plan snapshots
+alongside Terraform source files, producing additional findings
+that were not suppressed by source-level annotations.
+
+### Final Resolution
+
+- Introduced a path-specific Trivy YAML exception.
+- Restricted source-code scanning to the Terraform scanner.
+- Retained HIGH and CRITICAL security thresholds.
+
+### Verification
+
+Local Terraform source scan completed with zero outstanding
+HIGH or CRITICAL findings.
+
+GitHub Actions verification remains pending.
