@@ -56,6 +56,14 @@ resource "aws_kms_key" "state" {
           }
           StringLike = { "kms:EncryptionContext:aws:s3:arn" = local.kms_object_arns }
         }
+      },
+      {
+        # Metadata reads need no encryption, administration or deletion permission.
+        Sid       = "InspectRetainedStateKey"
+        Effect    = "Allow"
+        Principal = { AWS = local.kms_user_principal_arns }
+        Action    = ["kms:DescribeKey", "kms:GetKeyRotationStatus"]
+        Resource  = "*"
       }
     ]
   })

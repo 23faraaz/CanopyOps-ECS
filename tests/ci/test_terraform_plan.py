@@ -33,6 +33,33 @@ def plan(address, kind, actions, before=None, after=None):
 
 class ReviewTests(unittest.TestCase):
 
+    def test_foundation_cannot_hide_inside_application_module(self):
+        for address, kind, before in [
+            ("module.ecs.aws_iam_role.terraform_ci", "aws_iam_role", {}),
+            ("module.alb.aws_s3_bucket.access_logs[0]", "aws_s3_bucket", {"bucket": ci.BUCKET, "force_destroy": True}),
+            ("module.ecs.aws_iam_role.task", "aws_iam_role", {"name": "canopyops-ecsv1-terraform-destroy"}),
+        ]:
+            with self.subTest(address=address), self.assertRaises(ValueError):
+                ci.review(plan(address, kind, ["delete"], before), "destroy")
+
+    def test_prepare_rejects_unknown_values(self):
+        fixture = plan("module.ecs.aws_ecs_service.api", "aws_ecs_service", ["update"], {"desired_count": 1}, {"desired_count": 0})
+        fixture["resource_changes"][0]["change"]["after_unknown"] = {"task_definition": True}
+        with self.assertRaises(ValueError):
+            ci.review(fixture, "prepare")
+
+    def test_prepare_snapshot_and_resource_specific_fields(self):
+        before = {"deletion_protection": True, "skip_final_snapshot": False, "final_snapshot_identifier": "old"}
+        after = {**before, "deletion_protection": False, "final_snapshot_identifier": "canopyops-ecsv1-final-123-1"}
+        self.assertEqual(len(ci.review(plan("module.database.aws_db_instance.this", "aws_db_instance", ["update"], before, after), "prepare")), 1)
+        for field, value in [("skip_final_snapshot", True), ("deletion_protection", True), ("final_snapshot_identifier", "")]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                ci.review(plan("module.database.aws_db_instance.this", "aws_db_instance", ["update"], before, {**after, field: value}), "prepare")
+
+    def test_destroy_rejects_active_service(self):
+        with self.assertRaises(ValueError):
+            ci.review(plan("module.ecs.aws_ecs_service.api", "aws_ecs_service", ["delete"], {"desired_count": 1}), "destroy")
+
     def test_deploy_rejects_database_replacement(self):
         with self.assertRaises(ValueError):
             ci.review(

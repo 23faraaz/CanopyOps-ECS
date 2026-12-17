@@ -112,7 +112,8 @@ jobs:
           # Teardown uses its own role, separate from publishing and deployment.
           role-arn: ${{ vars.TF_DESTROY_ROLE_ARN }}
       # Check plan identity/expiry before applying only the approved preparation.
-      - run: python scripts/ci/terraform_plan.py apply prepare
+      - name: Apply preparation and verify no tasks remain
+        run: python scripts/ci/terraform_plan.py apply prepare
 
   destroy-plan:
     name: Plan application destruction
@@ -171,4 +172,6 @@ jobs:
           role-arn: ${{ vars.TF_DESTROY_ROLE_ARN }}
       # This applies the saved -destroy plan, not an unreviewed terraform destroy command.
       # State bucket, retained registry and shared OIDC setup are outside this state.
-      - run: python scripts/ci/terraform_plan.py apply destroy
+      # Verification uses AWS metadata and private state; identifiers are not printed.
+      - name: Apply destruction and verify removal, final snapshot and foundations
+        run: python scripts/ci/terraform_plan.py apply destroy

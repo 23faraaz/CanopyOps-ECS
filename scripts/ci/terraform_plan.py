@@ -12,6 +12,20 @@ from urllib.request import Request, urlopen
 BUCKET = "canopyops-ecsv1-tfstate-667819981432"
 MODULES = {"vpc", "security", "database", "acm", "alb", "ecs"}
 
+# Exact resource blocks, rather than trusting everything placed in a module.
+TEARDOWN_BLOCKS = {
+    "vpc": "aws_vpc.this aws_subnet.this aws_internet_gateway.this aws_route_table.public aws_route_table.database aws_route.internet aws_route_table_association.subnet aws_default_security_group.this",
+    "security": "aws_security_group.this aws_vpc_security_group_ingress_rule.public_listener aws_vpc_security_group_ingress_rule.connection aws_vpc_security_group_egress_rule.connection aws_vpc_security_group_egress_rule.application_https",
+    "database": "aws_db_instance.this aws_db_subnet_group.this aws_db_parameter_group.this aws_cloudwatch_log_group.database aws_secretsmanager_secret.runtime",
+    "acm": "aws_acm_certificate.this aws_acm_certificate_validation.this aws_route53_record.validation",
+    "alb": "aws_lb.this aws_lb_target_group.this aws_lb_listener.http aws_lb_listener.https aws_route53_record.application aws_s3_bucket.access_logs aws_s3_bucket_public_access_block.access_logs aws_s3_bucket_ownership_controls.access_logs aws_s3_bucket_server_side_encryption_configuration.access_logs aws_s3_bucket_versioning.access_logs aws_s3_bucket_lifecycle_configuration.access_logs aws_s3_bucket_policy.access_logs",
+    "ecs": "aws_ecs_cluster.this aws_ecs_service.api aws_cloudwatch_log_group.this aws_ecs_task_definition.this aws_iam_role.task aws_iam_role.execution aws_iam_role_policy.execution",
+}
+TEARDOWN_ADDRESSES = {
+    f"module.{module}.{block}"
+    for module, blocks in TEARDOWN_BLOCKS.items() for block in blocks.split()
+}
+
 
 def run(*command):
     result = subprocess.run(command, capture_output=True, check=False)
@@ -33,12 +47,14 @@ def run(*command):
 
 
 def review(plan, mode):
+    if mode not in {"deploy", "prepare", "destroy"}:
+        raise ValueError("Unknown plan mode")
     rows = []
     allowed_prepare = {
-        'module.database.aws_db_instance.this',
-        'module.alb.aws_lb.this',
-        'module.alb.aws_s3_bucket.access_logs[0]',
-        'module.ecs.aws_ecs_service.api',
+        'module.database.aws_db_instance.this': {"deletion_protection", "final_snapshot_identifier"},
+        'module.alb.aws_lb.this': {"enable_deletion_protection"},
+        'module.alb.aws_s3_bucket.access_logs[0]': {"force_destroy"},
+        'module.ecs.aws_ecs_service.api': {"desired_count"},
     }
     for change in plan.get("resource_changes", []):
         actions = change["change"]["actions"]
@@ -48,6 +64,19 @@ def review(plan, mode):
         match = re.match(r"module\.([a-z]+)\.", address)
         if not match or match[1] not in MODULES:
             raise ValueError("Plan includes resources outside the application stack")
+        if mode in {"prepare", "destroy"}:
+            block = re.sub(r'\[(?:"[^"\\]*"|[0-9]+)\]$', '', address)
+            if block not in TEARDOWN_ADDRESSES or change.get("mode", "managed") != "managed":
+                raise ValueError("Teardown includes an unapproved resource block")
+            if block.split(".")[2] != change["type"]:
+                raise ValueError("Resource address/type mismatch")
+            before = change["change"].get("before") or {}
+            if change["type"] == "aws_s3_bucket" and before.get("bucket") != "canopyops-ecsv1-alb-logs-667819981432":
+                raise ValueError("Only the application access-log bucket may be removed")
+            if change["type"] == "aws_iam_role" and before.get("name") not in {
+                "canopyops-ecsv1-task", "canopyops-ecsv1-api-execution", "canopyops-ecsv1-writer-execution"
+            }:
+                raise ValueError("Only application task/execution roles may be removed")
         if mode == "destroy" and actions != ["delete"]:
             raise ValueError("Destroy must contain only deletions")
         if mode == "deploy" and "delete" in actions and change["type"] != "aws_ecs_task_definition":
@@ -55,23 +84,37 @@ def review(plan, mode):
         if mode == "prepare":
             if actions != ["update"] or address not in allowed_prepare:
                 raise ValueError("Teardown preparation must only update deletion safeguards")
-            allowed_fields = {"deletion_protection", "enable_deletion_protection", "force_destroy", "final_snapshot_identifier", "desired_count"}
+            allowed_fields = allowed_prepare[address]
             before, after = change["change"]["before"], change["change"]["after"]
+            if any(change["change"].get("after_unknown", {}).values()):
+                raise ValueError("Preparation cannot contain unknown settings")
             if any(before.get(k) != after.get(k) for k in set(before) | set(after) if k not in allowed_fields):
                 raise ValueError("Teardown preparation contains unrelated changes")
             if address == "module.ecs.aws_ecs_service.api" and after.get("desired_count") != 0:
                 raise ValueError("Teardown preparation must stop API tasks")
+            if change["type"] == "aws_db_instance" and (
+                after.get("deletion_protection") is not False
+                or after.get("skip_final_snapshot") is not False
+                or not re.fullmatch(r"canopyops-ecsv1-final-[0-9]+-[0-9]+", after.get("final_snapshot_identifier", ""))
+            ):
+                raise ValueError("Preparation must preserve a uniquely named final RDS snapshot")
+            if change["type"] == "aws_lb" and after.get("enable_deletion_protection") is not False:
+                raise ValueError("Preparation must disable ALB deletion protection")
+            if change["type"] == "aws_s3_bucket" and after.get("force_destroy") is not True:
+                raise ValueError("Preparation requires approved access-log deletion")
         if mode == "destroy":
             before = change["change"]["before"]
             if change["type"] == "aws_db_instance" and (
-                before.get("deletion_protection") or before.get("skip_final_snapshot")
+                before.get("deletion_protection") is not False or before.get("skip_final_snapshot") is not False
                 or not before.get("final_snapshot_identifier")
             ):
                 raise ValueError("RDS requires protection disabled and a final snapshot")
-            if change["type"] == "aws_lb" and before.get("enable_deletion_protection"):
+            if change["type"] == "aws_lb" and before.get("enable_deletion_protection") is not False:
                 raise ValueError("Disable ALB deletion protection first")
-            if change["type"] == "aws_s3_bucket" and not before.get("force_destroy"):
+            if change["type"] == "aws_s3_bucket" and before.get("force_destroy") is not True:
                 raise ValueError("Access-log deletion must be explicitly approved")
+            if change["type"] == "aws_ecs_service" and before.get("desired_count") != 0:
+                raise ValueError("Stop the API service before destruction")
         rows.append((address, actions))
     return rows
 
@@ -142,10 +185,30 @@ def main():
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected["PLAN_HASH"]:
             raise ValueError("Saved-plan checksum mismatch")
         # Recheck the downloaded plan; apply never silently generates another plan.
-        review(json.loads(run("terraform", "-chdir=infra", "show", "-json", str(path))), value)
+        reviewed = json.loads(run("terraform", "-chdir=infra", "show", "-json", str(path)))
+        review(reviewed, value)
+        if value in {"prepare", "destroy"}:
+            from teardown_verify import foundations, prepared
+            foundations()
+            if value == "destroy":
+                prepared()
         run("terraform", "-chdir=infra", "apply", "-input=false", "-no-color", "-lock-timeout=60s", str(path))
         path.unlink()
         print("Approved saved plan applied successfully")
+        if value in {"prepare", "destroy"}:
+            from teardown_verify import removed
+            if value == "prepare":
+                prepared()
+            else:
+                removed(reviewed)
+                foundations()
+                with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                    summary.write("\n### Teardown verification\n\n"
+                                  "Application state has no managed resources; AWS removal checks passed. "
+                                  "The final encrypted RDS snapshot is available. Runtime secrets are absent or scheduled for deletion. "
+                                  "State bucket, KMS key, ECR, OIDC provider and CI roles passed retention checks. "
+                                  "Task-definition revision metadata is intentionally retained (`skip_destroy`).\n")
+            print("Read-only teardown verification passed")
     else:
         raise ValueError("Unknown operation")
 
