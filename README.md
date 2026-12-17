@@ -1,179 +1,127 @@
 # CanopyOps ECS
 
-CanopyOps generates synthetic environmental readings for four woodland stations and displays their current conditions and history. PostgreSQL stores readings and station state. Prometheus collects application metrics and Grafana displays them.
+CanopyOps is an environmental monitoring demo built with Python and PostgreSQL. Four simulated woodland stations send temperature, humidity and soil-moisture readings. The dashboard shows current conditions, historical trends and incidents when thresholds are crossed.
 
-This repository contains the simplified CanopyOps rebuild for the original ECSv1 project brief. The earlier project remains separately in 23faraaz/CanopyOps. The local application works. The ClickOps Fargate deployment reached a healthy ALB target, and the owner confirmed the custom-domain website worked over HTTPS on 8 December 2026. The core Terraform modules and root wiring are now implemented and tested offline. The owner verified the Terraform-managed HTTPS deployment, healthy target, writer/reader access and S3 ALB log delivery on 14 December 2026. Delivery workflow source is implemented; live pipeline runs and three IaC security decisions remain pending.
+I rebuilt the application on AWS ECS Fargate, first through the console and then with Terraform modules and GitHub Actions. The simpler data path is **generator → PostgreSQL → API → dashboard**. Prometheus and Grafana are available locally; this version has no SQS, Redis or separate analytics service.
+
+**Status, 17 December 2026:** deployment and teardown have been demonstrated. The application infrastructure has been removed to control costs. The final encrypted RDS snapshot, ECR repository, Terraform state bucket, KMS key, GitHub OIDC provider and CI roles remain. The demo hostname is historical, not an always-on service.
+
+## Application demo
+
+The Terraform deployment served `https://tm.canopyops.faraazmo.co.uk` with an ACM certificate and verified HTTPS health checks. API and writer task definitions reached revision 5, the API service ran one task, and its ALB target was healthy. The final pre-teardown plan reported no changes.
+
+![CanopyOps dashboard over HTTPS during the ClickOps demonstration](docs/evidence/https-dashboard-2026-12-08.png)
+
+The image above is the original ClickOps demo at `canopyops.faraazmo.co.uk`. The later Terraform demo used the `tm` hostname. Its [dashboard capture](docs/evidence/canopyops-ecs-https-station-dashboard.webp) shows retained readings; the browser hides the scheme in that particular capture. A later HTTPS-visible screenshot was reviewed in the conversation, but its original file still needs adding.
+
+The cloud generator runs for a fixed number of cycles and then exits. PostgreSQL retains the readings. After two minutes without fresh data, stations become offline and stale readings are excluded from live averages. This avoids presenting historical values as current telemetry and limits simulation costs. The API, database and ALB still incur charges while provisioned, so bounded generation and full teardown are separate cost controls.
 
 ## Local setup
 
-Requirements: Docker Desktop with its Linux engine, the existing CanopyOps data volumes and the existing secret files outside this repository. Secrets are mounted at runtime; they are not included in the image or source.
+Use Docker Desktop with Linux containers. This checkout deliberately uses an **existing initialized PostgreSQL volume** and secret files outside Git. It is a preserved-data setup, not an automatic fresh-database installer.
 
-From this folder in PowerShell:
+- External volumes: `canopyops_postgres-data`, `canopyops_prometheus-data`, `canopyops_grafana-data`.
+- Compose references existing `pg_admin`, `pg_reader` and `pg_writer` files outside the repository. Adjust those file paths privately for your machine; never paste or commit their contents.
+- See [database initialization](docs/rds-initialization.md) before attempting a fresh database. Do not create an empty replacement volume when preserving existing readings.
+
+From the repository root in PowerShell:
 
 ```powershell
 docker compose -f compose.yaml --env-file scripts/compose-inputs --profile generate up -d --build --wait
+curl.exe --fail http://127.0.0.1:8001/health
+curl.exe --fail http://127.0.0.1:8001/health/ready
 ```
 
-The explicit Compose file prevents loading an old override. The empty inputs file prevents loading a private `.env`.
+Expected responses are `{"status":"ok"}` and `{"status":"ready"}`.
 
-| Service | Local access |
+| Service | Address |
 | --- | --- |
 | Dashboard | http://127.0.0.1:8001/ |
-| API docs | http://127.0.0.1:8001/docs |
-| Health | http://127.0.0.1:8001/health |
-| Database readiness | http://127.0.0.1:8001/health/ready |
+| API documentation | http://127.0.0.1:8001/docs |
 | Grafana | http://127.0.0.1:3000/ |
-| PostgreSQL and Prometheus | Docker network only; no published host port |
+| PostgreSQL and Prometheus | Docker network only; no host ports |
+
+The explicit Compose file avoids legacy overrides. `scripts/compose-inputs` prevents automatic loading of a private `.env`. Omit `--profile generate` to leave the simulator stopped. Stop services without deleting volumes:
 
 ```powershell
-curl.exe http://127.0.0.1:8001/health
-# {"status":"ok"}
 docker compose -f compose.yaml --env-file scripts/compose-inputs --profile generate stop
 ```
 
-The generator writes directly to PostgreSQL. It can be omitted by leaving out `--profile generate`. Grafana is a local anonymous viewer bound to loopback.
+Run only one checkout against these shared volumes at a time. Grafana is a loopback-only anonymous viewer. PostgreSQL remains on version 17.12 and the application reports version 0.1.0.
 
-## Data preservation
+## Architecture
 
-The Compose configuration requires the existing external volumes and fails if they are absent. It does not initialise a replacement empty database. PostgreSQL remains on version 17.12; the app reports version 0.1.0.
+**Final architecture diagram: to be supplied by the project owner.**
 
-The original and ECS checkouts use the same Compose project name and external database volume. Run Compose from one checkout at a time. Never start both `canopyops-postgres-1` and `canopyops-local-postgres-1`: they use the same data volume. Separate backup archives were deleted at the owner's request. Existing readings remain in the live PostgreSQL volume; the earlier advanced source remains in the original CanopyOps repository and its recovery tags.
+The deployed topology used a custom VPC across two Availability Zones. Public subnets contained the internet-facing ALB and Fargate tasks with public IPs. Isolated database subnets contained private RDS PostgreSQL. The ALB forwarded traffic on port 8000; application ingress accepted only the ALB security group, and PostgreSQL accepted port 5432 only from the application group. HTTP redirected to HTTPS using the Terraform-created ACM certificate and Route 53 alias.
 
-## Current local architecture
+ECR provided digest-pinned images. API and writer execution roles received separate reader/writer secrets. Bootstrap access was temporary. GitHub Actions used dedicated OIDC roles. S3 stored versioned, KMS-encrypted remote state with native locking and private saved plans. ALB logs used a separate private S3 bucket with SSE-S3 encryption.
 
-```mermaid
-flowchart LR
-  Browser --> API[API and dashboard]
-  Generator --> DB[(PostgreSQL)]
-  API --> DB
-  Prometheus -->|private metrics scrape| API
-  Grafana --> Prometheus
-```
-
-## Planned AWS architecture
-
-This diagram is the Terraform and automation design target, not proof that those stages are implemented. The current ClickOps deployment and its networking tradeoffs are recorded in the troubleshooting guide below.
-
-```mermaid
-flowchart TB
-  Browser[Browser HTTPS] --> DNS[Route 53 custom domain]
-  subgraph AWS[AWS account / eu-west-2]
-    DNS --> ALB
-    ACM[Terraform-managed ACM certificate] -->|TLS listener| ALB
-    ECR[ECR versioned images] -->|image pull| ECS
-    subgraph VPC[Custom VPC]
-      subgraph Public[Public subnets / two AZs]
-        ALB[Application Load Balancer]
-      end
-      subgraph Application[Application subnets / networking to be reviewed]
-        ECS[ECS cluster / Fargate API service]
-      end
-      subgraph Data[Private database subnets]
-        RDS[(RDS PostgreSQL)]
-      end
-      ALB -->|health-checked target group| ECS
-      ECS --> RDS
-    end
-    Actions[GitHub Actions / scoped OIDC roles] --> ECR
-    Actions -->|reviewed Terraform deployment| VPC
-    State[S3 remote state / native locking]
-    Actions --> State
-  end
-```
-
-Prometheus and Grafana remain local during the initial cloud exercise. Cloud monitoring and any additional producer task will be scoped separately; there is no SQS, Redis or separate analytics service in this baseline.
+The owner diagram should show the AWS account/region boundary, VPC, AZs/subnets, ALB/target group, ECS tasks, RDS, ECR, ACM, Route 53, Secrets Manager, logging, OIDC roles and retained state/KMS scope. It should show the public-IP/no-NAT design accurately. Prometheus and Grafana belong in the local scope.
 
 ## Project structure
 
 ```text
-app/canopy/             API, direct generator, PostgreSQL storage, static dashboard
-app/requirements.txt   Hash-locked runtime dependencies
-monitoring/            Prometheus and Grafana configuration
-scripts/compose-inputs Empty explicit Compose inputs
-compose.yaml           Local services and existing external volumes
-Dockerfile             Multi-stage, non-root PostgreSQL-only image
-.dockerignore          Build-context allowlist
-README.md              Setup, architecture and acceptance progress
+app/canopy/                 API, simulator, PostgreSQL storage and dashboard
+app/requirements.txt        Hash-locked runtime dependencies
+Dockerfile                  Multi-stage image; non-root PostgreSQL application
+compose.yaml                Local app, database and monitoring
+monitoring/                 Prometheus and Grafana configuration
+infra/
+  bootstrap/                Retained state bucket and KMS key
+  registry/                 Retained ECR, OIDC/CI roles and boundary policies
+  modules/                  vpc, security, ecr, database, acm, alb, ecs
+  main.tf                   Application module wiring
+.github/workflows/          Application CI, Terraform checks, deploy and destroy
+.github/actions/            Shared Terraform/OIDC/backend setup
+scripts/ci/                 Private plan validation, health and teardown checks
+tests/                     Unit tests and synthetic CI policy tests
+docs/                      Runbooks, troubleshooting and evidence
 ```
 
-The [Terraform source](infra/README.md) contains separate bootstrap, registry and application roots plus focused modules and mock tests. Bootstrap/backend migration and ECR import were verified by the owner; the owner applied and verified the application stack. The old local checkout was removed. Private inputs, state and saved plans must stay out of Git. GitHub workflow setup and successful-run evidence remain a separate stage; removing source files does not remove AWS resources.
+## Pipelines and approval evidence
 
-## Rebuild order
+| Workflow | What it does | Verified run |
+| --- | --- | --- |
+| [Application CI](.github/workflows/ci.yml) | Parallel lint and Python 3.12/3.13 unit tests, then main-branch Docker build and SHA-tagged ECR publishing | [#22: success, 17 December](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/50069963708) |
+| [Terraform checks](.github/workflows/terraform-checks.yml) | Formatting, validation, mocked tests, TFLint and Trivy; approved PR planning is separate | [#21: historical success, 16 December](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/49904062675); [#22: failure, 17 December](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/50069963756), see exceptions below |
+| [Terraform deploy](.github/workflows/deploy.yml) | Manual trigger, checks, private saved plan, environment approval, apply and HTTPS health checks | [#7: success, 16 December, 2m 17s](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/49917755334) |
+| [Terraform destroy](.github/workflows/terraform-destroy.yml) | Typed consent, preparation approval, fresh delete-only plan, second approval, apply and retention/removal checks | [#1: success, 17 December, 15m 4s](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/50079828546) |
 
-1. Verify local health, PostgreSQL persistence and the container image.
-2. Inventory the earlier AWS deployment and agree its cleanup/ownership before creating resources.
-3. Publish a commit-tagged image to ECR.
-4. Follow the brief's ClickOps exercise: Fargate, ALB, DNS and ACM HTTPS. Verify the application and tear down the exercise safely.
-5. Recreate the reviewed design with Terraform modules. Configure an S3 backend with native locking before managing application infrastructure.
-6. Add separate image-publishing, Terraform deployment and manual destroy pipelines using short-lived OIDC credentials. Add credential-free Terraform checks and a reviewed plan stage.
-7. Verify the HTTPS deployment, capture evidence, explain the resources and complete teardown.
+Application CI and Terraform checks are triggered by repository events; deploy and destroy use `workflow_dispatch`. Publishing is restricted to `main`; PRs do not publish. Saved plans are bound to their commit, workflow run, checksum and two-hour expiry. Raw plans are stored privately in S3, not public GitHub artifacts or comments.
 
-## ECSv1 acceptance status
+GitHub's approval-history API records one owner approval for deploy #7 and two for destroy #1. These are owner approvals, not independent second-person reviews. See the [deployment approval activity](https://github.com/23faraaz/CanopyOps-ECS/deployments/activity_log?environments_filter=terraform-deploy), [destruction approval activity](https://github.com/23faraaz/CanopyOps-ECS/deployments/activity_log?environments_filter=terraform-destroy) and [pipeline evidence index](docs/pipeline-evidence.md).
 
-| Requirement | Status |
-| --- | --- |
-| App source, local PostgreSQL, generator and monitoring | Working locally |
-| Multi-stage Dockerfile, build-context allowlist, non-root runtime | Implemented and locally verified |
-| `/health` route returning status ok | Implemented; verify with the command above |
-| Custom VPC, subnets, Fargate, ALB | ClickOps deployed; healthy target verified; successful redeployment screenshot recorded |
-| Domain, Terraform-created ACM certificate and HTTPS demo | ClickOps HTTPS evidence captured; new ACM/ALB modules implemented for tm.canopyops.faraazmo.co.uk; owner verified Terraform-managed HTTPS on 14 December 2026 |
-| Terraform modules, S3 backend and state locking | Core source implemented; owner verified bootstrap/backend setup and ECR import; application apply and HTTPS verified by the owner |
-| Application pipeline publishing to ECR | Lint/test matrix and build/push source implemented; OIDC setup and live run pending |
-| Terraform deployment pipeline | Protected saved-plan workflow source implemented; roles/environments and live run pending |
-| Manual Terraform destroy pipeline | Two-approval application teardown source implemented; live run pending |
-| Plan, validation, lint and security checks | Offline validation/mock tests and Terraform-language lint passed; three unsuppressed IaC findings await review; CI source implemented, live runs pending |
-| Final architecture diagram | Proposed above; reconcile with deployment |
-| HTTPS browser and successful pipeline screenshots | ClickOps browser and target-health evidence captured; pipeline evidence pending |
+The successful pipeline screenshots were reviewed in the conversation, but their original image files are not all available in this checkout. The index links real runs and clearly lists the remaining screenshot files; it does not substitute generated UI images for evidence. A separate [destroy #2](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/50080044365) failed during preparation planning and skipped both apply stages. It is not the successful teardown record.
 
-## ClickOps demo and troubleshooting
+## Security status and limitations
 
-The temporary demo URL is https://canopyops.faraazmo.co.uk/. Availability depends on the rehearsal resources remaining deployed; it is not a permanent hosted service.
+- RDS was private and encrypted, with TLS-verified database connections, seven-day automated backups and deletion protection before teardown. API and writer credentials were separated; application containers ran non-root with read-only filesystems.
+- The state bucket remains versioned, private and default-encrypted with the retained customer-managed KMS key; key rotation is enabled. **Explicit KMS-only write enforcement remains deferred.** Default encryption is not proof that every historical version has been re-encrypted or that every write path enforces KMS headers.
+- The [16 December ECR scan capture](docs/evidence/ecr-scan-redacted-2026-12-16.png) reports zero findings for that image and scan time. It is not a current vulnerability guarantee or the same check as Terraform configuration scanning.
+- The public ALB (`AWS-0053`) and unrestricted-destination TCP 443 egress (`AWS-0104`) had owner-approved exceptions expiring **17 December 2026**. They are now reported by the gate. The later Terraform checks failure is recorded honestly; the earlier green run is historical. The exceptions have not been renewed, and the scanner/severity gate has not been disabled. See [security decisions](infra/security-review.md).
+- These network choices supported the public HTTPS/no-NAT demonstration. HTTPS egress limits the port, not destinations to AWS domains. They require a fresh design/risk review before another deployment. The separately approved destruction workflow did not depend on the application security scan.
+- Specific policy simulations, live service operations and teardown checks were exercised. This is not a claim that every IAM permission, rollback scenario, database restore or account-wide resource was tested.
 
-The [ALB, DNS and HTTPS troubleshooting record](docs/alb-https-troubleshooting.md) explains the incorrect security-group attachment and egress destination, stale DNS alias, curl timeout and missing HTTPS listener/ingress rule. It records the CLI-confirmed healthy deployment separately from the owner-confirmed working website. HTTP-to-HTTPS redirection is still to be verified. The [ClickOps evidence and corrected deployment RCA](docs/ecs-deployment-rca.md) includes the original dashboard, station-history, target-health and ECS screenshots. The earlier ECS capture retains its rollback-failed warning. A subsequent controlled redeployment shows Success, one running task and one healthy target; the before/after evidence is recorded together. A deliberate rollback test and continuous zero-downtime measurements remain outstanding.
+## Verified teardown and retained data
 
-![CanopyOps dashboard over HTTPS with four reporting stations](docs/evidence/https-dashboard-2026-12-08.png)
+Destroy #1 reviewed **56 delete-only application resource changes**. Preparation stopped the API and changed only approved safeguards. Separate approvals preceded preparation and destruction; the final RDS snapshot was preserved, and application ALB access-log objects/versions were deleted with explicit consent.
 
-![Successful ECS redeployment with one running task and one healthy ALB target](docs/evidence/ecs-redeployment-success-2026-12-08.png)
+The runtime verification summary confirmed no managed application resources remained, the AWS removal checks passed, and the final encrypted RDS snapshot was available. Runtime secrets were absent or scheduled for deletion. State, KMS, ECR, OIDC and foundation CI roles passed retention checks. Historical task-definition revision metadata intentionally remains because `skip_destroy` is enabled.
 
-## Why the cloud simulator runs during demos
+![Retained encrypted final RDS snapshot, Available and Completed; identifiers redacted](docs/evidence/rds-final-list-redacted-2026-12-17.png)
 
-CanopyOps uses four simulated stations rather than physical sensors. The generator creates temperature, humidity and soil-moisture readings, writes them to PostgreSQL, and the API reads that data for the dashboard. Locally, I can leave the generator running while I work. In AWS, I run it as a separate Fargate task with a fixed number of cycles so it finishes on its own.
+![Retained ECR repository with immutable tags; registry URI redacted](docs/evidence/ecr-retained-redacted-2026-12-17.png)
 
-This keeps the demo useful without paying for a simulator to run all day when nobody is using it. During a demonstration, fresh readings keep the station cards, averages and history moving. Once the task finishes, PostgreSQL keeps the recorded data. After two minutes without a new reading, the dashboard marks that station offline and excludes it from the current averages. If all four stations are stale, the averages show a dash. That makes it clear when the data was last updated instead of presenting old measurements as live conditions.
+The snapshot was created on **17 December 2026 at 15:00 UTC**. It has not been restore-tested. Manual snapshot retention is separate from the original automated-backup retention setting. Retained snapshots, keys, state and images may continue to incur charges. See [teardown evidence](docs/teardown-evidence.md) for the full observations, redacted details view and verification text.
 
-There is a tradeoff: I need to start a new bounded generator task when I want another live demonstration. An always-on deployment would need a continuously managed producer and monitoring for stalled ingestion. For this portfolio exercise, short runs are enough to demonstrate the data flow, database permissions and deployed application.
+## Runbooks and troubleshooting
 
-Stopping the generator saves its Fargate compute and public-IP usage, and limits new database writes and log volume. Simply increasing the delay between readings does not reduce the allocated Fargate CPU and memory charge while the task is running. A longer interval can reduce database activity, but the API, RDS and ALB still incur their own charges until they are stopped or removed. I therefore treat generator limits and full infrastructure teardown as separate cost controls.
+- [Terraform roots/modules](infra/README.md), [deployment guide](infra/deployment.md), [CI/CD setup](docs/terraform-cicd.md), [teardown review](docs/teardown-review.md).
+- [ALB, DNS and HTTPS troubleshooting](docs/alb-https-troubleshooting.md): incorrect security-group attachment/egress, stale alias, missing listener and curl timeouts.
+- [ECS deployment recovery](docs/ecs-deployment-rca.md): bootstrap logging mismatch and deployment health failures, followed by successful redeployment.
+- [ECR scan troubleshooting](docs/ecr-scan-troubleshooting.md): package updates and selecting the runnable image manifest.
+- [RDS initialization](docs/rds-initialization.md): restricted users, verified TLS and bounded writer checks.
+- [Evidence checklist](docs/evidence-checklist.md) and [dated evidence record](docs/canopyops-readme-evidence.md).
 
-Reader and writer access also stay separate. The generator receives the writer password from Secrets Manager and can insert readings and update station state. The API receives only the reader password and can display data without permission to change it. Administrator credentials are reserved for the separate initialization task. PostgreSQL stays private, database connections verify TLS certificates and hostnames, and the application port accepts traffic only from the ALB security group. Those controls remain necessary even when a demonstration runs for only a few minutes.
-
-## RDS preparation
-
-See [private RDS initialization](docs/rds-initialization.md) for the bundled CA, guarded bootstrap command, restricted roles and separate ECS secret access. Cloud database creation, schema initialization and the finite writer task exited successfully; API readiness logs returned 200. The guide also records the scope and limits of the isolated local tests.
-
-## ECR publishing and scan evidence
-
-The manual ECR publishing checkpoint is complete. Release `944755a57221` was pushed to `canopyops-ecsv1/api`; its runnable image passed the native ECR scan on 7 December 2026 at 15:46:23 UTC, with zero findings in every displayed severity category.
-
-See the [troubleshooting record and original scan screenshot](docs/ecr-scan-troubleshooting.md) for the initial OpenSSL/BusyBox findings, package updates, manifest selection and exact patched digest. This records manual publishing; the automated application pipeline remains pending.
-
-## Evidence to capture
-
-- Local container health, app dashboard and PostgreSQL persistence.
-- Prometheus API target up and Grafana metrics. Include the time range and what is being demonstrated.
-- ClickOps application in the browser with the HTTPS hostname visible.
-- Successful image, deployment, plan/check and destroy pipeline runs for the final commit.
-- Terraform-managed HTTPS application and final cleanup verification.
-
-Do not include credentials, secret values, private variable files, Terraform state or raw saved plans in screenshots or commits.
-
-## Verified local baseline
-
-On 7 December 2026, the source reset preserved 303,748 readings and four station states exactly during the configuration switch. The generator was then resumed. Dashboard, docs, readiness and Grafana health returned HTTP 200; Prometheus reported a healthy API target. The running API uses a non-root PostgreSQL-only image. This is local evidence, not proof of a completed AWS deployment, image security certification or database restore rehearsal.
-
-## Terraform deployment checkpoint
-
-See [the module/root guide](infra/README.md), [reviewed deployment runbook](infra/deployment.md) and [pending security decisions](infra/security-review.md). The complete first-deployment configuration should keep the API at zero tasks and provision only a definition for the one-off initializer. No tasks are started by offline checks. Fresh image scan results, scoped IAM, costs and a supervised teardown deadline must be reviewed before apply. Runtime secret values and SQL initialization are separate owner-controlled steps. No CI/CD pipeline or zero-downtime claim follows from these source checks.
-
-
-See [Terraform CI/CD setup](docs/terraform-cicd.md) for required GitHub environments, scoped OIDC roles, branch checks and private saved-plan storage. Workflows are not live proof until their runs succeed.
+Before another rehearsal, review current security findings, approved identities, costs, private inputs and teardown timing. Do not commit secrets, private `.env`/variable files, raw state or saved plans. No additional AWS deployment is needed to finish the documentation: the remaining submission assets are the owner's architecture diagram and the original pipeline/approval screenshots identified in the evidence index.

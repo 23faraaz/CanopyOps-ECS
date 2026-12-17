@@ -45,7 +45,7 @@ A failed apply can leave partial infrastructure. Re-inventory and generate a new
 
 ## Current blockers and validation limits
 
-The three application security findings in `infra/security-review.md` remain unsuppressed. The security job intentionally fails until specific owner-reviewed fixes/expiring exceptions are implemented. Destroy cleanup does not depend on this scan, so a finding cannot prevent a separately approved teardown. A passing workflow parser/mock suite is not proof of live OIDC, IAM, S3 access or successful apply/destroy.
+The public ALB and TCP 443 egress findings had owner-approved exceptions expiring on 17 December 2026. Historical Terraform checks #21 passed on 16 December; checks #22 failed on 17 December with those two findings reported again. The network exceptions were not renewed, and the security gate remains blocking. The separate ALB SSE-S3 compatibility exception is path-specific in `.trivyignore.yaml`; state uses a customer-managed KMS key. See `infra/security-review.md` for the current distinctions. Destroy cleanup does not depend on the application scan; destroy #1 subsequently passed its approvals and removal/retention checks. Parser/mock suites alone do not prove live authorization, and the completed runs do not prove every IAM action was tested. Explicit KMS-only write enforcement remains deferred.
 
 No CI job runs database bootstrap or reads runtime passwords. Fresh database initialization remains a separately authorized one-off operation with temporary bootstrap access; activate the API only after verification. Review costs and a teardown window before provisioning. Workflows do not enforce a hard AWS spending cap or automatically tear down after a deadline.
 
