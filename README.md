@@ -57,7 +57,7 @@ Run only one checkout against these shared volumes at a time. Grafana is a loopb
 
 This diagram represents the verified deployment **before application teardown**. Its retained-resource labels describe the 17 December 2026 teardown checkpoint, not a new live inventory.
 
-Two labels in the supplied image need clarification: public subnet A was `10.42.0.0/24` (subnet B was `10.42.1.0/24`), and application images were published to a **private ECR repository** with immutable tags. Deploy and destroy were separately triggered, approval-gated workflows; their positions in the diagram do not mean destruction ran automatically after deployment. The supplied PNG is embedded unchanged.
+Deploy and destroy were separately triggered, approval-gated workflows; their positions in the diagram do not mean destruction ran automatically after deployment.
 
 The deployed topology used a custom VPC across two Availability Zones. Public subnets contained the internet-facing ALB and Fargate tasks with public IPs. Isolated database subnets contained private RDS PostgreSQL. The ALB forwarded traffic on port 8000; application ingress accepted only the ALB security group, and PostgreSQL accepted port 5432 only from the application group. HTTP redirected to HTTPS using the Terraform-created ACM certificate and Route 53 alias.
 
