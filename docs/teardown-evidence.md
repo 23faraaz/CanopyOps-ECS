@@ -1,5 +1,11 @@
 # Teardown evidence
 
+Update, 23 December 2026: the original successful run screenshot was located and saved unchanged. This resolves earlier notes below about the success image being unavailable; other pending captures are separate.
+
+![Terraform destroy #1 succeeded with all four stages green, commit 44884f7, total duration 15m 4s](evidence/terraform-destroy-1-success-2026-12-17.png)
+
+Original source: `Screenshot 2026-12-17 150437.png` from the owner's OneDrive Screenshots folder. See [all three saved pipeline success captures](pipeline-evidence.md#saved-original-pipeline-screenshots).
+
 ## Terraform destroy #1: second approval gate
 
 Screenshot supplied and visually reviewed on 17 December 2026. It shows:

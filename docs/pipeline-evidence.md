@@ -2,6 +2,28 @@
 
 GitHub Actions run metadata and approval-history API responses were read on 17 December 2026. No AWS credentials were used and no workflow was dispatched during this documentation review. Original screenshots already shown in the conversation were visually reviewed, but not all image files are accessible locally.
 
+Update, 23 December 2026: the three original success screenshots were found in the owner's OneDrive Screenshots folder, visually checked and copied unchanged into `docs/evidence/`. They are embedded below. No pipeline run was recreated or dispatched to produce this evidence.
+
+## Saved original pipeline screenshots
+
+### Application CI #21
+
+![Application CI #21 with Python lint, both Python versions and ECR publishing green](evidence/application-ci-21-ecr-publish-success-2026-12-16.png)
+
+This is the successful 16 December run at commit `56d3df2`, lasting 50 seconds. Original source: `Screenshot 2026-12-16 235607.png`.
+
+### Terraform deploy #7
+
+![Terraform deploy #7 with saved-plan application and post-deploy HTTPS health check green](evidence/terraform-deploy-7-success-2026-12-16.png)
+
+This is the successful 16 December run at commit `56d3df2`, lasting 2m 17s. Original source: `Screenshot 2026-12-16 235517.png`. The PR-only review-plan job is skipped as expected for this manual deployment; the deployment's own plan, apply and health check passed.
+
+### Terraform destroy #1
+
+![Terraform destroy #1 with all four stages green](evidence/terraform-destroy-1-success-2026-12-17.png)
+
+This is the successful 17 December run at commit `44884f7`, lasting 15m 4s. Original source: `Screenshot 2026-12-17 150437.png`. The overview confirms successful jobs; the separate approval API records and supplied verification summary provide the additional review/removal evidence.
+
 ## Direct run links
 
 | Run | Commit | Result | Evidence |
@@ -31,12 +53,9 @@ These were project-owner approvals, not independent peer reviews. The returned a
 
 Save the original captures below into `docs/evidence/`. These are suggested names, not links to nonexistent files. Do not generate or reconstruct workflow screens as proof.
 
-- `application-ci-21-ecr-publish-success-2026-12-16.png`: the already reviewed main-branch CI screenshot, with publishing green.
 - `terraform-checks-21-success-2026-12-16.png`: the historical passing checks matrix, dated and labeled as historical.
-- `terraform-deploy-7-success-2026-12-16.png`: the already reviewed complete deployment graph including HTTPS health checks.
 - `terraform-deploy-7-approval.png`: reviewer, environment and decision, with timestamp if actually visible.
 - `terraform-destroy-1-second-approval.png`: the reviewed screen showing preparation passed and the final apply waiting.
-- `terraform-destroy-1-success-2026-12-17.png`: the reviewed all-green destruction graph.
 - `terraform-destroy-1-approvals.png`: the two approval decisions/history.
 - `terraform-destroy-1-verification.png`: the supplied Teardown verification summary.
 - `terraform-https-dashboard-2026-12-16.png`: the reviewed later browser capture explicitly showing the tm hostname and HTTPS.

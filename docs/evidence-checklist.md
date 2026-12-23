@@ -20,12 +20,12 @@ The station screenshot shows historical readings from 14 December and offline la
 
 | Capture | What to include | Current evidence status |
 | --- | --- | --- |
-| Successful Application CI | Commit, branch, lint, both Python matrix jobs and ECR publishing result | Visually confirmed: Application CI #21, push to main at 56d3df2, lint + both Python tests + ECR publish green; original file needs adding |
-| Successful Terraform checks | All root-matrix jobs and security step results | Deploy #7 screenshot shows all three check jobs completed successfully; original file needs adding |
-| Successful Terraform deployment #7 | Checks, plan, approved apply and HTTPS post-deploy job | Visually confirmed: deploy #7 success in 2m 17s, plan/apply/HTTPS check green; original file needs adding |
+| Successful Application CI | Commit, branch, lint, both Python matrix jobs and ECR publishing result | Original #21 success screenshot saved and embedded in pipeline-evidence.md: main at 56d3df2, lint + both Python tests + ECR publish green |
+| Successful Terraform checks | All root-matrix jobs and security step results | Saved deploy #7 screenshot shows all three check jobs completed; a dedicated checks-detail screenshot remains separate |
+| Successful Terraform deployment #7 | Checks, plan, approved apply and HTTPS post-deploy job | Original #7 success screenshot saved and embedded in pipeline-evidence.md: 2m 17s, plan/apply/HTTPS check green |
 | Deployment approval history | Approval gate, decision and corresponding workflow/commit | GitHub approval API confirmed one owner approval for deploy #7 and two for destroy #1; linked in pipeline-evidence.md. Original reviewer/timestamp screenshots pending |
 | Terraform plan with actual ECS mutations | Sanitized addresses/actions showing task-definition and service changes | Owner record describes revision 4 to 5 changes; capture/attach sanitized plan summary |
-| Successful destruction workflow | Preparation approval, delete-only plan, final approval and successful apply | Destroy #1 success visually confirmed on 17 December: all four stages green, commit 44884f7, 15m 4s. Runtime verification summary supplied and recorded; original run image and separate reviewer/timestamp history still need attaching. See [teardown captures](teardown-evidence.md). |
+| Successful destruction workflow | Preparation approval, delete-only plan, final approval and successful apply | Original #1 success screenshot saved and embedded: all four stages green, 44884f7, 15m 4s. Runtime verification summary recorded; separate reviewer/timestamp screenshots pending. See [teardown captures](teardown-evidence.md). |
 
 Record the earlier apply exit-code failure separately from the later successful reconciliation. Its cause was not established. A completed task-definition rollout does not prove every provisioning permission or a measured zero-downtime deployment.
 
@@ -49,7 +49,7 @@ Simulations prove only the tested policies/actions/resources/context; they are n
 
 | Screenshot | What it demonstrates | Current evidence status |
 | --- | --- | --- |
-| Successful destruction workflow | Automated teardown completed after approvals | Destroy #1 success visually confirmed; runtime verification summary supplied and recorded. Original run screenshot file pending |
+| Successful destruction workflow | Automated teardown completed after approvals | Original #1 success screenshot saved and embedded; runtime verification summary supplied and recorded |
 | RDS final snapshot: Available | A retained database snapshot exists | Visually confirmed on 17 December: manual final snapshot Available, progress Completed, Encrypted Yes, created 15:00 UTC. Original images pending; no restore test claimed |
 | Empty application resource listing | No managed resources remain in the application Terraform state | Confirmed in supplied runtime summary: no managed application resources and AWS removal checks passed; no raw state published |
 | Retained ECR repository | Repository lifecycle is separate from the application | Retention check passed; ECR exists with immutable tags. Redacted repository capture embedded in teardown-evidence.md; individual retained images require a separate image-list capture |

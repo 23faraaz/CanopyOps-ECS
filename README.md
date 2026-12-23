@@ -98,7 +98,21 @@ Application CI and Terraform checks are triggered by repository events; deploy a
 
 GitHub's approval-history API records one owner approval for deploy #7 and two for destroy #1. These are owner approvals, not independent second-person reviews. See the [deployment approval activity](https://github.com/23faraaz/CanopyOps-ECS/deployments/activity_log?environments_filter=terraform-deploy), [destruction approval activity](https://github.com/23faraaz/CanopyOps-ECS/deployments/activity_log?environments_filter=terraform-destroy) and [pipeline evidence index](docs/pipeline-evidence.md).
 
-The successful pipeline screenshots were reviewed in the conversation, but their original image files are not all available in this checkout. The index links real runs and clearly lists the remaining screenshot files; it does not substitute generated UI images for evidence. A separate [destroy #2](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/50080044365) failed during preparation planning and skipped both apply stages. It is not the successful teardown record.
+The original screenshots below were located in the owner's OneDrive Screenshots folder and copied unchanged into `docs/evidence/`. They show completed demonstration runs, not current infrastructure availability. Separate reviewer/timestamp screenshots remain listed in the [evidence index](docs/pipeline-evidence.md).
+
+### Application CI: lint, Python matrix and ECR publishing
+
+![Application CI #21: successful Python lint, Python 3.12 and 3.13 unit tests, and ECR publishing at commit 56d3df2](docs/evidence/application-ci-21-ecr-publish-success-2026-12-16.png)
+
+### Terraform deployment and HTTPS check
+
+![Terraform deploy #7: checks, saved-plan apply and post-deployment HTTPS check passed in 2m 17s](docs/evidence/terraform-deploy-7-success-2026-12-16.png)
+
+### Terraform destruction
+
+![Terraform destroy #1: preparation, fresh destruction planning and final application destruction all passed in 15m 4s](docs/evidence/terraform-destroy-1-success-2026-12-17.png)
+
+A separate [destroy #2](https://github.com/23faraaz/CanopyOps-ECS/actions/runs/50080044365) failed during preparation planning and skipped both apply stages. It is not the successful teardown record.
 
 ## Security status and limitations
 
