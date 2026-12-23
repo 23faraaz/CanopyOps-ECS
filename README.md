@@ -51,13 +51,19 @@ Run only one checkout against these shared volumes at a time. Grafana is a loopb
 
 ## Architecture
 
-**Final architecture diagram: to be supplied by the project owner.**
+![CanopyOps ECS AWS deployment architecture: GitHub Actions and OIDC, two-AZ VPC, public ALB and Fargate, isolated PostgreSQL subnets, ECR, Secrets Manager, logging and retained state/KMS](docs/architecture/canopyops-ecs-architecture.png)
+
+[View the full-size diagram](docs/architecture/canopyops-ecs-architecture.png) | [Editable draw.io reference](docs/architecture/canopyops-ecs.drawio)
+
+This diagram represents the verified deployment **before application teardown**. Its retained-resource labels describe the 17 December 2026 teardown checkpoint, not a new live inventory.
+
+Two labels in the supplied image need clarification: public subnet A was `10.42.0.0/24` (subnet B was `10.42.1.0/24`), and application images were published to a **private ECR repository** with immutable tags. Deploy and destroy were separately triggered, approval-gated workflows; their positions in the diagram do not mean destruction ran automatically after deployment. The supplied PNG is embedded unchanged.
 
 The deployed topology used a custom VPC across two Availability Zones. Public subnets contained the internet-facing ALB and Fargate tasks with public IPs. Isolated database subnets contained private RDS PostgreSQL. The ALB forwarded traffic on port 8000; application ingress accepted only the ALB security group, and PostgreSQL accepted port 5432 only from the application group. HTTP redirected to HTTPS using the Terraform-created ACM certificate and Route 53 alias.
 
 ECR provided digest-pinned images. API and writer execution roles received separate reader/writer secrets. Bootstrap access was temporary. GitHub Actions used dedicated OIDC roles. S3 stored versioned, KMS-encrypted remote state with native locking and private saved plans. ALB logs used a separate private S3 bucket with SSE-S3 encryption.
 
-The owner diagram should show the AWS account/region boundary, VPC, AZs/subnets, ALB/target group, ECS tasks, RDS, ECR, ACM, Route 53, Secrets Manager, logging, OIDC roles and retained state/KMS scope. It should show the public-IP/no-NAT design accurately. Prometheus and Grafana belong in the local scope.
+Prometheus and Grafana ran locally, outside this AWS deployment. The editable draw.io reference contains separate tabs for the AWS deployment, post-teardown foundations and local monitoring; it is a companion reference, not the source file for the supplied PNG.
 
 ## Project structure
 
@@ -124,4 +130,4 @@ The snapshot was created on **17 December 2026 at 15:00 UTC**. It has not been r
 - [RDS initialization](docs/rds-initialization.md): restricted users, verified TLS and bounded writer checks.
 - [Evidence checklist](docs/evidence-checklist.md) and [dated evidence record](docs/canopyops-readme-evidence.md).
 
-Before another rehearsal, review current security findings, approved identities, costs, private inputs and teardown timing. Do not commit secrets, private `.env`/variable files, raw state or saved plans. No additional AWS deployment is needed to finish the documentation: the remaining submission assets are the owner's architecture diagram and the original pipeline/approval screenshots identified in the evidence index.
+Before another rehearsal, review current security findings, approved identities, costs, private inputs and teardown timing. Do not commit secrets, private `.env`/variable files, raw state or saved plans. No additional AWS deployment is needed to finish the documentation: the remaining submission assets are the original pipeline/approval screenshots identified in the evidence index.
